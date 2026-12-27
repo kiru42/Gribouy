@@ -1,0 +1,119 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import DrawPenCore
+
+struct PreferencesTests {
+    @Test func roundTrip() throws {
+        var p = Preferences()
+        p.tool = .stamp
+        p.clearShortcut = nil
+        p.toggleShortcut = Shortcut("é", [.control])
+        p.boardOpacity = 0.4
+        p.visibleTools = [.pen, .arrow, .text]
+        let copy = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(p))
+        #expect(copy == p)
+    }
+
+    @Test func damagedValuesFallBack() throws {
+        let json = #"{"tool":"nope","colorIndex":99,"palette":["zzz"],"swapColors":[1],"boardWidth":-4,"laserDuration":"x","lastBrush":"text","visibleTools":[],"toggleShortcut":5,"toolbarX":1e99}"#
+        let p = try JSONDecoder().decode(Preferences.self, from: Data(json.utf8))
+        #expect(p.tool == .brush && p.colorIndex == 6 && p.palette == Palette.defaults && p.swapColors == [1, 2])
+        #expect(p.boardWidth == 0.1 && p.laserDuration == 2 && p.lastBrush == .brush && p.toggleShortcut == .defaultToggle)
+        #expect(p.visibleTools == Tool.allCases && p.toolbarX == 20_000)
+        #expect(try JSONDecoder().decode(Preferences.self, from: Data("[]".utf8)) == Preferences())
+    }
+
+    @Test func toolbarKeepsThreeGroups() {
+        var p = Preferences()
+        #expect(p.toolbarItems.count == 8)
+        for tools in [Tool.brushes, [.text], [.laser]] {
+            let done = p.setVisible(false, tools: tools)
+            #expect(done)
+        }
+        let refused = !p.setVisible(false, tools: [.eraser])
+        #expect(refused)
+        #expect(p.toolbarItems == [.shapes, .tool(.highlighter), .tool(.eraser), .color, .width])
+        _ = p.setVisible(false, tools: [.arrow])
+        #expect(p.shownShape == .flatArrow)
+    }
+
+    @Test func shortcuts() {
+        let p = Preferences()
+        func resolve(_ k: String, _ m: Modifiers = []) -> KeyCommand? { .resolve(key: k, modifiers: m, preferences: p) }
+        #expect(resolve("a") == .cycleArrow && resolve("k", .command) == .clear && resolve("z", [.command, .shift]) == .redo)
+        #expect(resolve("3") == .number(3, backwards: false) && resolve("3", .shift) == .number(3, backwards: true))
+        #expect(resolve("0") == nil && resolve("j") == nil && resolve("b", .command) == nil && resolve("b", .option) == nil)
+        #expect(Shortcut("G", []).problem(others: []) == .needsModifier)
+        #expect(Shortcut("G", .shift).problem(others: []) == .needsModifier)
+        #expect(Shortcut("C", .command).problem(others: []) == .reserved)
+        #expect(Shortcut("K", .command).problem(others: [.defaultClear]) == .alreadyUsed)
+        #expect(Shortcut("G", .command).problem(others: [nil]) == nil)
+        #expect(Shortcut.defaultToggle.label == "⇧⌘A")
+    }
+
+    @Test func toolbarStaysOnScreen() {
+        let area = CGRect(x: 0, y: 30, width: 1440, height: 800)
+        for orientation in ToolbarOrientation.allCases {
+            for reversed in [false, true] {
+                for collapsed in [false, true] {
+                    var p = Preferences()
+                    (p.toolbarOrientation, p.toolbarReversed, p.toolbarCollapsed) = (orientation, reversed, collapsed)
+                    let layout = ToolbarLayout(preferences: p)
+                    for origin in [pt(-500, -500), pt(5000, 5000), pt(700, 400)] {
+                        #expect(area.contains(layout.frame(headAt: layout.fit(origin, in: area))))
+                    }
+                    let tiny = CGRect(x: 0, y: 0, width: 120, height: 100)
+                    #expect(tiny.contains(CGRect(origin: layout.fit(pt(900, 900), in: tiny), size: ToolbarLayout.head)))
+                }
+            }
+        }
+        var layout = ToolbarLayout(preferences: Preferences())
+        #expect(layout.shouldReverse(headAt: pt(1300, 100), in: area) && !layout.shouldReverse(headAt: pt(20, 100), in: area))
+        layout.isReversed = true
+        #expect(layout.shouldReverse(headAt: pt(700, 100), in: area))
+        #expect(ToolbarLayout.snap(pt(12, 40), in: area) == pt(10, 40))
+    }
+
+    @Test func boardStaysOnScreen() {
+        let area = CGRect(x: 100, y: 50, width: 1000, height: 700)
+        for ex in -1...1 { for ey in -1...1 { for d in [pt(-5000, -5000), pt(5000, 5000), pt(30, -20)] {
+            let r = BoardLayout.resize(CGRect(x: 200, y: 100, width: 500, height: 400), edgeX: ex, edgeY: ey, by: d, in: area)
+            #expect(area.insetBy(dx: -0.01, dy: -0.01).contains(r) && r.width >= 349.9 && r.height >= 349.9)
+        } } }
+        let small = CGRect(x: 0, y: 0, width: 200, height: 200)
+        #expect(BoardLayout.frame(Preferences(), in: small) == small)
+        var p = Preferences()
+        BoardLayout.store(CGRect(x: 300, y: 100, width: 500, height: 400), in: area, to: &p)
+        #expect(abs(BoardLayout.frame(p, in: area).minX - 300) < 0.01)
+    }
+
+    @Test func zoomStaysInsideTheImage() {
+        let v = CGSize(width: 1000, height: 600)
+        for zoom in Constants.zoomLevels + [1] {
+            for f in [pt(0, 0), pt(1000, 600), pt(500, 300), pt(-50, 900)] {
+                let o = ZoomLayout.offset(focus: f, zoom: zoom, viewport: v)
+                #expect(o.x >= 0 && o.y >= 0 && o.x <= 1000 * (zoom - 1) + 0.01 && o.y <= 600 * (zoom - 1) + 0.01)
+            }
+        }
+        #expect(ZoomLayout.offset(focus: pt(500, 300), zoom: 2, viewport: v) == pt(500, 300))
+    }
+
+    @Test func textWrapping() {
+        let lines = fakeMeasure.lines("un deux trois", widthIndex: 0, wrappedTo: 70)
+        #expect(lines == ["un deux", "trois"])
+        #expect(fakeMeasure.lines("abcdefghij", widthIndex: 0, wrappedTo: 40) == ["abcd", "efgh", "ij"])
+        #expect(fakeMeasure.lines("a\n\nb", widthIndex: 0, wrappedTo: 40) == ["a", "", "b"])
+        #expect(fakeMeasure.lines("abc", widthIndex: 0, wrappedTo: 0) == ["a", "b", "c"])
+        #expect(fakeMeasure.size("", widthIndex: 0).height == 25)
+    }
+
+    @Test func colors() {
+        #expect(RGB(hex: "#529BE0")?.hex == "#529BE0" && RGB(hex: "12345") == nil && RGB(hex: "#GG0000") == nil)
+        #expect(RGB(1, 1, 1).isLight && !RGB(0, 0, 0).isLight)
+        for h in stride(from: -720.0, through: 720, by: 7) {
+            let c = RGB.rainbow(h)
+            #expect([c.r, c.g, c.b].allSatisfy { (0.31...0.89).contains($0) })
+        }
+    }
+}

@@ -1,0 +1,353 @@
+#if DEBUG
+import AppKit
+import DrawPenCore
+
+/// Drives the real app with real events: `DrawPen --self-test [folder for pictures]`.
+/// Uses its own settings and exits with status 1 when a check fails.
+final class SelfTest {
+    static let isRequested = CommandLine.arguments.contains("--self-test")
+    static let model: Model = {
+        let suite = "io.github.kiru42.DrawPen.self-test"
+        UserDefaults().removePersistentDomain(forName: suite)
+        return Model(defaults: UserDefaults(suiteName: suite)!)
+    }()
+
+    private let app: AppController
+    private var failures = 0, skipped = 0
+    private var folder: URL? {
+        guard let i = CommandLine.arguments.firstIndex(of: "--self-test"), CommandLine.arguments.indices.contains(i + 1) else { return nil }
+        return URL(filePath: CommandLine.arguments[i + 1], directoryHint: .isDirectory)
+    }
+
+    init(app: AppController) { self.app = app }
+
+    private func check(_ ok: Bool, _ name: String) {
+        print(ok ? "ok   " : "FAIL ", name)
+        if !ok { failures += 1 }
+    }
+
+    /// Checks that need a screen that is on and an unlocked session.
+    private let hasScreen: Bool = {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return CGDisplayIsAsleep(CGMainDisplayID()) == 0 && session?["CGSSessionScreenIsLocked"] == nil
+    }()
+
+    private func checkOnScreen(_ ok: Bool, _ name: String) {
+        if hasScreen { check(ok, name) } else { print("SKIP ", name, "(screen locked or asleep)"); skipped += 1 }
+    }
+
+    private func wait(_ ms: Int = 60) async { try? await Task.sleep(for: .milliseconds(ms)) }
+
+    private func mouse(_ type: NSEvent.EventType, _ p: CGPoint, clicks: Int = 1, flags: NSEvent.ModifierFlags = []) {
+        let q = CGPoint(x: p.x, y: app.panel.frame.height - p.y)
+        guard let e = NSEvent.mouseEvent(with: type, location: q, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: app.panel.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) else { return }
+        NSApp.postEvent(e, atStart: false)
+    }
+
+    private func drag(_ points: [CGPoint], flags: NSEvent.ModifierFlags = []) async {
+        mouse(.leftMouseDown, points[0], flags: flags)
+        for p in points.dropFirst() { mouse(.leftMouseDragged, p, flags: flags); if points.count < 200 { await wait(4) } }
+        mouse(.leftMouseUp, points[points.count - 1], flags: flags)
+        await wait()
+    }
+
+    private func key(_ key: String, _ flags: NSEvent.ModifierFlags = [], text: String? = nil) async {
+        guard let code = Keyboard.code(for: key) else { check(false, "no key code for \(key)"); return }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: app.panel.windowNumber, context: nil, characters: text ?? key.lowercased(), charactersIgnoringModifiers: text ?? key.lowercased(), isARepeat: false, keyCode: code) else { continue }
+            NSApp.postEvent(e, atStart: false)
+        }
+        await wait()
+    }
+
+    private func picture(_ name: String) {
+        guard let folder, let view = app.panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: name + ".png"))
+    }
+
+    static var footprint: Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return Double(info.phys_footprint) / 1_048_576
+    }
+
+    static var cpuTime: Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+    }
+
+    func run() {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        Task {
+            await steps()
+            print("\(failures) failed, \(skipped) skipped")
+            fflush(stdout)
+            exit(failures == 0 ? 0 : 1)
+        }
+    }
+
+    /// Waits until every event posted so far has been handled.
+    private func drainEvents() async {
+        let start = ProcessInfo.processInfo.systemUptime
+        var isDone = false
+        while !isDone, ProcessInfo.processInfo.systemUptime - start < 10 {
+            await wait(20)
+            isDone = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: false) == nil
+        }
+        print(String(format: "events drained in %.2f s, still drawing: %@", ProcessInfo.processInfo.systemUptime - start, app.isDrawing ? "yes" : "no"))
+        check(isDone, "all simulated events were handled")
+        await wait(50)
+    }
+
+    /// Every action the app offers, except those that open another app or ask for a permission.
+    private func randomUse() async {
+        let commands: [KeyCommand] = Tool.allCases.map { .select($0) } + (1...9).map { .number($0, backwards: Bool.random()) }
+            + [.cyclePen, .cycleArrow, .swapColor, .thinner, .thicker, .undo, .undo, .redo, .copy, .cut, .paste, .duplicate, .delete, .editText,
+               .escape, .nudge(dx: 9, dy: -9), .toggleToolbar, .toggleBoard, .clear, .closeWindow]
+        func point() -> CGPoint { CGPoint(x: .random(in: 0...app.panel.frame.width), y: .random(in: 0...app.panel.frame.height)) }
+        for i in 0..<4000 {
+            switch Int.random(in: 0..<16) {
+            case 0...4: app.setDrawing(true); app.perform(commands.randomElement()!)
+            case 5...6: mouse(.leftMouseDown, point(), clicks: .random(in: 1...2))
+            case 7...10: mouse(.leftMouseDragged, point(), flags: Bool.random() ? .shift : [])
+            case 11...12: mouse(.leftMouseUp, point())
+            case 13: app.editor?.insertText("é ü\n漢字 ", replacementRange: NSRange(location: NSNotFound, length: 0))
+            case 14:
+                app.model.prefs.toolbarOrientation = .allCases.randomElement()!
+                app.model.prefs.toolbarCollapsed = .random()
+                app.toolbarDragBegan(point()); app.toolbarDragMoved(point()); app.toolbarDragEnded()
+                app.model.isBoardPanelOpen = .random()
+                app.toggleBoardResizing()
+            default: app.model.prefs.alwaysOn = .random(); app.toggleDrawing(); mouse(.rightMouseDown, point())
+            }
+            if i % 4 == 0 { await wait(1) }
+        }
+        await drainEvents()
+        app.setDrawing(false)
+        app.model.prefs = Preferences()
+        check(true, "4000 random actions without a crash")
+    }
+
+    /// Each screen is covered in full and keeps its own drawings.
+    private func everyScreen() async {
+        let screens = NSScreen.screens
+        guard screens.count > 1 else { print("SKIP  several screens (only one connected)"); skipped += 1; return }
+        for (i, screen) in screens.enumerated() {
+            app.model.prefs.lockedDisplay = screen.uuid
+            await wait(200)
+            check(app.panel.frame == screen.frame, "screen \(i + 1) is covered")
+            app.clear()
+            await key("B")
+            for n in 0...i { await drag([CGPoint(x: 300, y: 300 + CGFloat(n) * 60), CGPoint(x: 400, y: 320 + CGFloat(n) * 60), CGPoint(x: 500, y: 300 + CGFloat(n) * 60)]) }
+        }
+        for (i, screen) in screens.enumerated() {
+            app.model.prefs.lockedDisplay = screen.uuid
+            await wait(150)
+            check(app.engine.figures.count == i + 1, "screen \(i + 1) kept its own drawings")
+        }
+        app.model.prefs.lockedDisplay = ""
+        await wait(150)
+    }
+
+    private func pictureOfSettings() async {
+        app.openSettings()
+        await wait(500)
+        if let folder, let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }), let view = window.contentView?.superview,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "5-settings.png"))
+            window.close()
+        } else if folder != nil { check(false, "settings window opens") }
+        await wait(100)
+    }
+
+    private func steps() async {
+        let engine = app.engine
+        let symbols = Tool.allCases.map(\.symbol) + StampMark.allCases.map(\.symbol) + BoardPattern.allCases.map(\.symbol)
+            + ["cursorarrow", "pencil.tip.crop.circle", "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
+        for s in symbols where NSImage(systemSymbolName: s, accessibilityDescription: nil) == nil { check(false, "missing symbol \(s)") }
+        let frontBefore = NSWorkspace.shared.frontmostApplication
+        app.setDrawing(true)
+        await wait(400)
+        checkOnScreen(app.panel.isVisible && app.panel.isKeyWindow, "draw mode shows a window that has the keyboard")
+        check(app.panel.frame == app.panel.screen?.frame, "the window covers the screen, menu bar included")
+        // isActive is true as soon as the panel has the keyboard, so only the frontmost app tells.
+        check(NSWorkspace.shared.frontmostApplication == frontBefore, "the app in use stays in front")
+
+        await key("B")
+        await drag((0..<60).map { CGPoint(x: 300 + CGFloat($0) * 6, y: 300 + 60 * sin(CGFloat($0) / 6)) })
+        check(engine.figures.count == 1 && engine.figures[0].kind == .brush, "brush stroke")
+        await key("R")
+        await drag([CGPoint(x: 300, y: 450), CGPoint(x: 400, y: 500), CGPoint(x: 520, y: 580)])
+        await key("O")
+        await drag([CGPoint(x: 560, y: 450), CGPoint(x: 700, y: 500), CGPoint(x: 720, y: 560)], flags: .shift)
+        check(engine.figures.last.map { abs($0.bounds.width - $0.bounds.height) < 0.5 } == true, "⇧ draws a circle")
+        await key("A")
+        await drag([CGPoint(x: 800, y: 300), CGPoint(x: 900, y: 350), CGPoint(x: 1000, y: 420)])
+        await key("S")
+        await drag([CGPoint(x: 850, y: 520), CGPoint(x: 900, y: 520), CGPoint(x: 950, y: 500)])
+        check(engine.figures.count == 5, "five figures")
+
+        await key("T")
+        mouse(.leftMouseDown, CGPoint(x: 300, y: 660)); mouse(.leftMouseUp, CGPoint(x: 300, y: 660))
+        await wait()
+        check(app.editor != nil && app.panel.firstResponder === app.editor, "text editor opens")
+        app.editor?.insertText("Été à la plage", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await key("B", text: "b")
+        check(app.editor?.string == "Été à la plageb" && app.model.prefs.tool == .text, "letters are typed, not used as shortcuts")
+        picture("1-editing")
+        await key(Key.escape)
+        check(app.editor == nil && engine.figures.last?.text == "Été à la plageb", "Esc keeps the text")
+
+        await key("R")
+        mouse(.leftMouseDown, CGPoint(x: 400, y: 450)); mouse(.leftMouseUp, CGPoint(x: 400, y: 450))
+        await wait(150)
+        check(app.model.selection?.kind == .rectangle, "a click on a shape selects it")
+        picture("2-selection")
+        await key("D", .command)
+        check(engine.figures.count == 7, "⌘D duplicates")
+        await key(Key.right, .shift)
+        await key(Key.delete)
+        check(engine.figures.count == 6, "delete")
+        await key("Z", .command); await key("Z", .command); await key("Z", .command)
+        check(engine.figures.count == 6, "⌘Z three times")
+        await key("Z", [.command, .shift])
+        check(engine.figures.count == 7, "⇧⌘Z")
+        await key("Z", .command)
+
+        await key("E")
+        await drag([CGPoint(x: 800, y: 480), CGPoint(x: 850, y: 520), CGPoint(x: 860, y: 540)])
+        check(engine.figures.count == 5, "eraser")
+        await key("L")
+        await drag((0..<40).map { CGPoint(x: 300 + CGFloat($0) * 8, y: 740) })
+        check(!engine.lasers.isEmpty, "laser is visible")
+        await wait(2400)
+        checkOnScreen(engine.lasers.isEmpty && !engine.needsTick, "laser disappears and animation stops")
+
+        await key("3"); check(app.model.prefs.tool == .text, "3 picks the third tool")
+        await key("1"); check(app.model.prefs.tool == .brush, "1 picks the brush")
+        await key("1"); check(app.model.prefs.tool == .pen, "1 again picks the next one")
+        await key("X"); check(app.model.prefs.colorIndex == 2, "X swaps the color")
+        await key("]"); check(app.model.prefs.widthIndex == 3, "] is thicker")
+
+        await key("E", .command)
+        await wait(100)
+        check(app.model.prefs.showsBoard, "whiteboard")
+        app.model.prefs.boardPattern = .grid
+        app.model.isBoardPanelOpen = true
+        await wait(200)
+        picture("3-board")
+        app.toggleBoardResizing()
+        await wait()
+        app.toggleBoardResizing()
+        app.model.isBoardPanelOpen = false
+        await key("E", .command)
+        check(!app.model.prefs.showsBoard, "whiteboard hidden")
+        for orientation in ToolbarOrientation.allCases {
+            for slide in [Slide.main, .brushes, .shapes, .colors, .widths] {
+                app.model.prefs.toolbarOrientation = orientation
+                app.model.slide = slide
+                app.model.hintsShowLetters = slide == .main ? true : false
+                await wait(80)
+                picture("4-toolbar-\(orientation)-\(slide)")
+            }
+        }
+        app.model.slide = .main
+        app.model.hintsShowLetters = nil
+        app.model.prefs.toolbarOrientation = .horizontal
+
+        app.model.prefs.alwaysOn = true
+        app.setDrawing(false)
+        await wait(150)
+        check(app.panel.isVisible && app.panel.ignoresMouseEvents && !app.panel.isKeyWindow, "always-on: visible, clicks go through")
+        app.setDrawing(true)
+        await wait(100)
+        checkOnScreen(app.panel.isKeyWindow && !app.panel.ignoresMouseEvents, "drawing again")
+        app.model.prefs.alwaysOn = false
+
+        await key(Key.escape); await key(Key.escape)
+        check(!app.isDrawing && !app.panel.isVisible, "Esc twice leaves")
+        check(NSWorkspace.shared.frontmostApplication == frontBefore, "the app in use has the focus back")
+
+        for _ in 0..<60 { app.toggleDrawing(); await wait(8) }
+        check(!app.isDrawing, "sixty quick switches")
+        app.setDrawing(true)
+        await wait(200)
+        check(engine.figures.count == 5, "drawings are kept")
+
+        await randomUse()
+        app.setDrawing(true)
+        await wait(100)
+
+        await everyScreen()
+
+        // Performance.
+        check(app.isDrawing, "still drawing after the random actions")
+        await key("K", .command)
+        check(engine.figures.isEmpty, "⌘K clears")
+        print(String(format: "memory after the checks: %.0f MB", Self.footprint))
+        for r in 0..<10 {
+            for tool in [Tool.brush, .pen, .rectangle, .arrow] {
+                app.pick(tool: tool)
+                let y = 80 + CGFloat(r) * 70
+                engine.pointerDown(at: CGPoint(x: 200, y: y), time: 0)
+                for i in 0..<200 { engine.pointerDragged(to: CGPoint(x: 200 + CGFloat(i) * 5, y: y + 30 * sin(CGFloat(i) / 9)), time: 0) }
+                engine.pointerUp(at: CGPoint(x: 1200, y: y), time: 0)
+            }
+        }
+        await key("B")
+        await wait(300)
+        let frames = FrameCounter(view: app.canvas)
+        let cpu = Self.cpuTime, start = ProcessInfo.processInfo.systemUptime
+        mouse(.leftMouseDown, CGPoint(x: 200, y: 400))
+        for i in 0..<1500 {
+            let a = CGFloat(i) / 40
+            mouse(.leftMouseDragged, CGPoint(x: 700 + 400 * cos(a) * (1 - CGFloat(i) / 3000), y: 450 + 300 * sin(a * 1.3)))
+            await wait(2)
+        }
+        mouse(.leftMouseUp, CGPoint(x: 700, y: 450))
+        await wait()
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        print(String(format: "long stroke over 40 figures: %.0f %% CPU, %@", (Self.cpuTime - cpu) / elapsed * 100, frames.stop()))
+        let idle = Self.cpuTime
+        await wait(3000)
+        print(String(format: "idle in draw mode: %.2f %% CPU, %.0f MB", (Self.cpuTime - idle) / 3 * 100, Self.footprint))
+        app.setDrawing(false)
+        await pictureOfSettings()
+        let hidden = Self.cpuTime
+        await wait(3000)
+        print(String(format: "hidden: %.2f %% CPU, %.0f MB", (Self.cpuTime - hidden) / 3 * 100, Self.footprint))
+    }
+}
+
+/// Counts late frames on the main thread.
+private final class FrameCounter: NSObject {
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var intervals: [Double] = []
+
+    init(view: NSView) {
+        super.init()
+        link = view.displayLink(target: self, selector: #selector(step))
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if last > 0 { intervals.append((now - last) * 1000) }
+        last = now
+    }
+
+    func stop() -> String {
+        link?.invalidate()
+        let sorted = intervals.sorted()
+        guard !sorted.isEmpty else { return "no frames" }
+        return String(format: "%d frames, median %.1f ms, 99%% under %.1f ms, worst %.1f ms", sorted.count, sorted[sorted.count / 2], sorted[sorted.count * 99 / 100], sorted[sorted.count - 1])
+    }
+}
+#endif

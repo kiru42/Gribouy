@@ -1,0 +1,134 @@
+import AppKit
+import DrawPenCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    let app: AppController
+    private var statusItem: NSStatusItem?
+
+    override init() {
+        #if DEBUG
+        app = AppController(model: SelfTest.isRequested ? SelfTest.model : Model())
+        #else
+        app = AppController(model: Model())
+        #endif
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        let isTesting = SelfTest.isRequested
+        #else
+        let isTesting = false
+        #endif
+        if !isTesting, let id = Bundle.main.bundleIdentifier,
+           let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0 != .current }) {
+            // A second copy hands over to the first one.
+            if let url = other.bundleURL { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+            exit(0)
+        }
+        if let font = Bundle.main.url(forResource: "Excalifont-Regular", withExtension: "woff2") { TextFont.register(font) }
+        NSApp.mainMenu = makeMainMenu()
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let icon = NSImage(named: "trayIconTemplate") ?? NSImage(systemSymbolName: "pencil.tip", accessibilityDescription: nil)
+        icon?.size = CGSize(width: 16, height: 16)
+        icon?.isTemplate = true
+        item.button?.image = icon
+        item.button?.setAccessibilityLabel("DrawPen")
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.menu = menu
+        statusItem = item
+
+        app.start()
+        #if DEBUG
+        if SelfTest.isRequested { SelfTest(app: app).run(); return }
+        #endif
+        if !app.model.prefs.startsHidden { app.setDrawing(true) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        app.setDrawing(true)
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { app.model.save() }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    // MARK: Menus
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let p = app.model.prefs
+        menu.removeAllItems()
+        add(menu, app.isDrawing ? tr("Use the Pointer", "Utiliser le pointeur") : tr("Draw", "Dessiner"), p.toggleShortcut) { $0.toggleDrawing() }
+        menu.addItem(.separator())
+        add(menu, p.showsToolbar ? tr("Hide Toolbar", "Masquer la barre d'outils") : tr("Show Toolbar", "Afficher la barre d'outils"), p.toolbarShortcut) { $0.toggleToolbar() }
+        add(menu, p.showsBoard ? tr("Hide Whiteboard", "Masquer le tableau blanc") : tr("Show Whiteboard", "Afficher le tableau blanc"), p.boardShortcut) { $0.toggleBoard() }
+        add(menu, tr("Clear Everything", "Tout effacer"), p.clearShortcut) { $0.clear() }
+        add(menu, tr("Keep Drawings Visible", "Garder les dessins visibles"), nil, isOn: p.alwaysOn) { $0.model.prefs.alwaysOn.toggle() }
+        menu.addItem(.separator())
+        add(menu, tr("Capture the Screen", "Capturer l'écran"), .screenshot) { $0.takeScreenshot() }
+        add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom") : tr("Zoom", "Zoomer"), .zoom) { $0.toggleZoom() }
+        menu.addItem(.separator())
+        add(menu, tr("Settings…", "Réglages…"), .settings) { $0.openSettings() }
+        add(menu, tr("About DrawPen", "À propos de DrawPen"), nil) { app in
+            app.setDrawing(false)
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.orderFrontStandardAboutPanel(nil)
+        }
+        add(menu, tr("Quit DrawPen", "Quitter DrawPen"), Shortcut("Q", .command)) { $0.quit() }
+    }
+
+    private final class Action: NSObject {
+        let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run }
+    }
+
+    private func add(_ menu: NSMenu, _ title: String, _ shortcut: Shortcut?, isOn: Bool = false, action: @escaping (AppController) -> Void) {
+        let item = NSMenuItem(title: title, action: #selector(runItem), keyEquivalent: shortcut?.key.lowercased() ?? "")
+        if let m = shortcut?.modifiers {
+            var flags: NSEvent.ModifierFlags = []
+            if m.contains(.command) { flags.insert(.command) }
+            if m.contains(.shift) { flags.insert(.shift) }
+            if m.contains(.option) { flags.insert(.option) }
+            if m.contains(.control) { flags.insert(.control) }
+            item.keyEquivalentModifierMask = flags
+        }
+        item.state = isOn ? .on : .off
+        item.target = self
+        item.representedObject = Action { [app] in action(app) }
+        menu.addItem(item)
+    }
+
+    @objc private func runItem(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? Action else { return }
+        // Runs once the menu has closed and given the keyboard back.
+        DispatchQueue.main.async { action.run() }
+    }
+
+    /// Never visible, but it makes ⌘C, ⌘V, ⌘W… work in the settings window.
+    private func makeMainMenu() -> NSMenu {
+        func submenu(_ title: String, _ items: [(String, Selector, String)]) -> NSMenuItem {
+            let menu = NSMenu(title: title)
+            for (title, action, key) in items { menu.addItem(withTitle: title, action: action, keyEquivalent: key) }
+            let item = NSMenuItem()
+            item.submenu = menu
+            return item
+        }
+        let main = NSMenu()
+        main.addItem(submenu("DrawPen", [(tr("Quit DrawPen", "Quitter DrawPen"), #selector(NSApplication.terminate), "q")]))
+        main.addItem(submenu(tr("Edit", "Édition"), [
+            (tr("Undo", "Annuler"), Selector(("undo:")), "z"), (tr("Redo", "Rétablir"), Selector(("redo:")), "Z"),
+            (tr("Cut", "Couper"), #selector(NSText.cut), "x"), (tr("Copy", "Copier"), #selector(NSText.copy), "c"),
+            (tr("Paste", "Coller"), #selector(NSText.paste), "v"), (tr("Select All", "Tout sélectionner"), #selector(NSText.selectAll), "a"),
+        ]))
+        main.addItem(submenu(tr("Window", "Fenêtre"), [(tr("Close", "Fermer"), #selector(NSWindow.performClose), "w")]))
+        return main
+    }
+}
+
+let application = NSApplication.shared
+application.setActivationPolicy(.accessory)
+let delegate = AppDelegate()
+application.delegate = delegate
+application.run()

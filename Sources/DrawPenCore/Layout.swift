@@ -1,0 +1,149 @@
+import CoreGraphics
+
+/// Size and placement of the toolbar: a square button (the head) and a bar of tools (the tail).
+public struct ToolbarLayout: Equatable, Sendable {
+    public static let head = CGSize(width: 80, height: 72)
+    public static let thickness: CGFloat = 44
+    public static let margin: CGFloat = 10
+    public static let item: CGFloat = 32
+    public static let spacing: CGFloat = 5
+    public static let slider: CGFloat = 18
+    private static let snapDistance: CGFloat = 15
+
+    public var orientation: ToolbarOrientation
+    public var isReversed: Bool
+    public var tailLength: CGFloat
+
+    public init(preferences p: Preferences) {
+        orientation = p.toolbarOrientation
+        isReversed = p.toolbarReversed
+        tailLength = p.toolbarCollapsed ? Self.collapsedLength + Self.slider : Self.fullLength(p) + Self.slider
+    }
+
+    public static let collapsedLength: CGFloat = item + spacing * 4
+
+    public static func fullLength(_ p: Preferences) -> CGFloat {
+        let clear: CGFloat = p.showsClearButton ? 1 : 0
+        let items = CGFloat(p.toolbarItems.count) + clear
+        let separators = 1 + clear
+        let current = items * item + separators + (items + separators - 1) * spacing + spacing * 4
+        let colors = CGFloat(Palette.count)
+        return max(current, colors * item + (colors - 1) * spacing + spacing * 4)
+    }
+
+    public var size: CGSize {
+        orientation == .horizontal ? CGSize(width: Self.head.width + tailLength, height: Self.head.height)
+            : CGSize(width: Self.head.width, height: Self.head.height + tailLength)
+    }
+
+    /// The whole toolbar when its head is at `origin`.
+    public func frame(headAt origin: CGPoint) -> CGRect {
+        var o = origin
+        if isReversed { if orientation == .horizontal { o.x -= tailLength } else { o.y -= tailLength } }
+        return CGRect(origin: o, size: size)
+    }
+
+    /// Keeps the toolbar inside `area`. If it does not fit at all, the head stays visible.
+    public func fit(_ origin: CGPoint, in area: CGRect) -> CGPoint {
+        func fit(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat, _ head: CGFloat, _ tail: CGFloat) -> CGFloat {
+            let minimum = low + Self.margin, maximum = high - Self.margin - head
+            let a = minimum + (isReversed ? tail : 0), b = maximum - (isReversed ? 0 : tail)
+            return a <= b ? v.clamped(a, b) : v.clamped(minimum, max(minimum, maximum))
+        }
+        let horizontal = orientation == .horizontal
+        return CGPoint(
+            x: fit(origin.x, area.minX, area.maxX, Self.head.width, horizontal ? tailLength : 0).rounded(),
+            y: fit(origin.y, area.minY, area.maxY, Self.head.height, horizontal ? 0 : tailLength).rounded()
+        )
+    }
+
+    /// Sticks the head to a nearby screen edge while it is dragged.
+    public static func snap(_ origin: CGPoint, in area: CGRect) -> CGPoint {
+        func snap(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+            let high = max(low, high)
+            if v < low + snapDistance { return low }
+            if v > high - snapDistance { return high }
+            return v.rounded()
+        }
+        return CGPoint(
+            x: snap(origin.x, area.minX + margin, area.maxX - margin - head.width),
+            y: snap(origin.y, area.minY + margin, area.maxY - margin - head.height)
+        )
+    }
+
+    /// Which way the tail should open for a head dragged to `origin`.
+    public func shouldReverse(headAt origin: CGPoint, in area: CGRect) -> Bool {
+        let horizontal = orientation == .horizontal
+        let before = (horizontal ? origin.x - area.minX : origin.y - area.minY) - Self.margin
+        let after = (horizontal ? area.maxX - origin.x - Self.head.width : area.maxY - origin.y - Self.head.height) - Self.margin
+        if before < tailLength { return false }
+        if after < tailLength { return true }
+        return isReversed
+    }
+}
+
+public enum BoardLayout {
+    public static let minimum = CGSize(width: 350, height: 350)
+
+    public static func frame(_ p: Preferences, in area: CGRect) -> CGRect {
+        clamp(CGRect(
+            x: area.minX + p.boardX * area.width, y: area.minY + p.boardY * area.height,
+            width: p.boardWidth * area.width, height: p.boardHeight * area.height
+        ), in: area)
+    }
+
+    public static func store(_ frame: CGRect, in area: CGRect, to p: inout Preferences) {
+        guard area.width > 0, area.height > 0 else { return }
+        let f = clamp(frame, in: area)
+        p.boardX = (f.minX - area.minX) / area.width
+        p.boardY = (f.minY - area.minY) / area.height
+        p.boardWidth = f.width / area.width
+        p.boardHeight = f.height / area.height
+        p.sanitize()
+    }
+
+    public static func clamp(_ frame: CGRect, in area: CGRect) -> CGRect {
+        let w = frame.width.clamped(min(minimum.width, area.width), area.width)
+        let h = frame.height.clamped(min(minimum.height, area.height), area.height)
+        return CGRect(
+            x: frame.minX.clamped(area.minX, area.maxX - w), y: frame.minY.clamped(area.minY, area.maxY - h),
+            width: w, height: h
+        )
+    }
+
+    /// Moves the edges named by `dx`/`dy` direction (-1, 0 or 1). (0, 0) moves the whole board.
+    public static func resize(_ start: CGRect, edgeX: Int, edgeY: Int, by delta: CGPoint, in area: CGRect) -> CGRect {
+        if edgeX == 0, edgeY == 0 { return clamp(start.offsetBy(dx: delta.x, dy: delta.y), in: area) }
+        var (x0, x1, y0, y1) = (start.minX, start.maxX, start.minY, start.maxY)
+        let w = min(minimum.width, area.width), h = min(minimum.height, area.height)
+        if edgeX < 0 { x0 = min(max(x0 + delta.x, area.minX), x1 - w) }
+        if edgeX > 0 { x1 = max(min(x1 + delta.x, area.maxX), x0 + w) }
+        if edgeY < 0 { y0 = min(max(y0 + delta.y, area.minY), y1 - h) }
+        if edgeY > 0 { y1 = max(min(y1 + delta.y, area.maxY), y0 + h) }
+        return clamp(CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0), in: area)
+    }
+}
+
+public enum ZoomLayout {
+    /// Top-left corner of the visible area, in zoomed points, that keeps `focus` in view.
+    public static func offset(focus: CGPoint, zoom: CGFloat, viewport: CGSize) -> CGPoint {
+        func axis(_ c: CGFloat, _ v: CGFloat) -> CGFloat {
+            let edge = v / 4
+            let near = min(c * (zoom - 1), c * zoom - edge)
+            return max(near, c * zoom + edge - v).clamped(0, max(0, v * (zoom - 1)))
+        }
+        return CGPoint(x: axis(focus.x, viewport.width), y: axis(focus.y, viewport.height))
+    }
+}
+
+/// Where the style bar of a selected figure goes: below it, above it, or over it when there is no room.
+public enum FigureBarLayout {
+    public static func origin(for figure: CGRect, bar: CGSize, in area: CGRect) -> CGPoint {
+        let gap: CGFloat = 20, margin = ToolbarLayout.margin
+        let x = (figure.midX - bar.width / 2).clamped(area.minX + margin, max(area.minX + margin, area.maxX - margin - bar.width))
+        let low = area.minY + margin, high = max(low, area.maxY - margin - bar.height)
+        let below = figure.maxY + gap, above = figure.minY - gap - bar.height
+        let y = below <= high ? below : above >= low ? above : (figure.maxY - gap - bar.height)
+        return CGPoint(x: x.rounded(), y: y.clamped(low, high).rounded())
+    }
+}
