@@ -24,7 +24,7 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Trait droit, forme régulière | ⇧ |
 | Annuler, rétablir | ⌘Z, ⇧⌘Z |
 | Barre d'outils, tableau blanc, tout effacer | ⌘T, ⌘E, ⌘K |
-| Capture, zoom | ⇧⌘P, ⇧⌘M |
+| Capture, zoom | ⌃⌥P, ⌃⌥M, partout |
 | Réglages | ⌘, |
 | Quitter le dessin | Échap deux fois, ou clic droit |
 

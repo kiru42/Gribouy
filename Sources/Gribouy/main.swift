@@ -68,8 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, tr("Clear Everything", "Tout effacer", "Borrar todo"), p.clearShortcut) { $0.clear() }
         add(menu, tr("Keep Drawings Visible", "Garder les dessins visibles", "Mantener los dibujos visibles"), nil, isOn: p.alwaysOn) { $0.model.prefs.alwaysOn.toggle() }
         menu.addItem(.separator())
-        add(menu, tr("Capture the Screen", "Capturer l'écran", "Capturar la pantalla"), .screenshot) { $0.takeScreenshot() }
-        add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom", "Salir del zoom") : tr("Zoom", "Zoomer", "Zoom"), .zoom) { $0.toggleZoom() }
+        add(menu, tr("Capture the Screen", "Capturer l'écran", "Capturar la pantalla"), p.screenshotShortcut) { $0.takeScreenshot() }
+        add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom", "Salir del zoom") : tr("Zoom", "Zoomer", "Zoom"), p.zoomShortcut) { $0.toggleZoom() }
         menu.addItem(.separator())
         add(menu, tr("Settings…", "Réglages…", "Ajustes…"), .settings) { $0.openSettings() }
         add(menu, tr("About Gribouy", "À propos de Gribouy", "Acerca de Gribouy"), nil) { app in

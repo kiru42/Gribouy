@@ -24,8 +24,8 @@ struct ToastMessage: Equatable {
     var isBoardResizing = false
     var isZooming = false
     var isWelcomeOpen = false
-    /// The global shortcut is used by another app.
-    var isHotKeyRefused = false
+    /// The shortcuts that macOS keeps for itself.
+    var refusedHotKeys: Set<GlobalAction> = []
 
     @ObservationIgnored var onPreferencesChanged: (Preferences) -> Void = { _ in }
     @ObservationIgnored var onSlideChanged: () -> Void = {}

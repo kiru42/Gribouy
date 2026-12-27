@@ -38,6 +38,27 @@ struct PreferencesTests {
         #expect(p.shownShape == .flatArrow)
     }
 
+    @Test func newGlobalShortcutsRespectOlderSettings() throws {
+        func decoded(_ change: (inout Preferences) -> Void, without keys: [String]) throws -> Preferences {
+            var p = Preferences()
+            change(&p)
+            var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any])
+            for key in keys { json[key] = nil }
+            return try JSONDecoder().decode(Preferences.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        let new = ["screenshotShortcut", "zoomShortcut"]
+        let old = try decoded({ _ in }, without: new)
+        #expect(old.screenshotShortcut == .defaultScreenshot && old.zoomShortcut == .defaultZoom)
+        let taken = try decoded({ $0.clearShortcut = .defaultZoom }, without: new)
+        #expect(taken.clearShortcut == .defaultZoom && taken.zoomShortcut == nil && taken.screenshotShortcut == .defaultScreenshot)
+        let removed = try decoded({ $0.zoomShortcut = nil; $0.screenshotShortcut = Shortcut("5", [.command, .option]) }, without: [])
+        #expect(removed.zoomShortcut == nil && removed.screenshotShortcut == Shortcut("5", [.command, .option]))
+        #expect(KeyCommand.resolve(key: "5", modifiers: [.command, .option], preferences: removed) == .screenshot)
+        #expect(KeyCommand.resolve(key: "M", modifiers: [.control, .option], preferences: Preferences()) == .zoom)
+        #expect(Preferences().otherShortcuts(than: \.zoomShortcut).count == 5)
+        #expect(!Preferences().otherShortcuts(than: \.zoomShortcut).contains(.defaultZoom))
+    }
+
     @Test func shortcuts() {
         let p = Preferences()
         func resolve(_ k: String, _ m: Modifiers = []) -> KeyCommand? { .resolve(key: k, modifiers: m, preferences: p) }

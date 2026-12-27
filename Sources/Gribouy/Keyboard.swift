@@ -54,34 +54,68 @@ enum Keyboard {
     }
 }
 
-/// One system-wide shortcut. Needs no Accessibility permission.
-final class HotKey {
-    private var reference: EventHotKeyRef?
-    private var handler: EventHandlerRef?
-    private let action: () -> Void
+/// The actions that have a shortcut in every app.
+enum GlobalAction: UInt32, CaseIterable {
+    case toggle = 1, screenshot, zoom
 
-    init(action: @escaping () -> Void) {
+    var shortcut: WritableKeyPath<Preferences, Shortcut?> {
+        switch self {
+        case .toggle: \.toggleShortcut
+        case .screenshot: \.screenshotShortcut
+        case .zoom: \.zoomShortcut
+        }
+    }
+}
+
+/// System-wide shortcuts. Needs no Accessibility permission.
+final class HotKeys {
+    static let signature: OSType = 0x4452_5750
+    private var references: [GlobalAction: EventHotKeyRef] = [:]
+    private var handler: EventHandlerRef?
+    private let action: (GlobalAction) -> Void
+
+    init(action: @escaping (GlobalAction) -> Void) {
         self.action = action
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-            guard let context else { return noErr }
-            MainActor.assumeIsolated { Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue().action() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            var id = EventHotKeyID()
+            guard let context, GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                  id.signature == HotKeys.signature, let pressed = GlobalAction(rawValue: id.id) else { return OSStatus(eventNotHandledErr) }
+            MainActor.assumeIsolated { Unmanaged<HotKeys>.fromOpaque(context).takeUnretainedValue().action(pressed) }
             return noErr
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
 
-    /// Returns false when the shortcut cannot be used.
-    func register(_ shortcut: Shortcut?) -> Bool {
-        if let reference { UnregisterEventHotKey(reference) }
-        reference = nil
+    /// Returns false when the shortcut cannot be used. macOS says nothing about the shortcuts of other apps.
+    func register(_ shortcut: Shortcut?, for action: GlobalAction) -> Bool {
+        if let old = references.removeValue(forKey: action) { UnregisterEventHotKey(old) }
         guard let shortcut else { return true }
         guard let code = Keyboard.code(for: shortcut.key) else { return false }
+        let flags = Self.flags(shortcut.modifiers)
+        var reference: EventHotKeyRef?
+        let status = RegisterEventHotKey(UInt32(code), UInt32(flags), EventHotKeyID(signature: Self.signature, id: action.rawValue), GetApplicationEventTarget(), 0, &reference)
+        references[action] = reference
+        return status == noErr && !Self.isUsedBySystem(code: Int(code), flags: flags)
+    }
+
+    /// This object must outlive its handler.
+    func uninstall() { if let handler { RemoveEventHandler(handler) }; handler = nil }
+
+    private static func flags(_ modifiers: Modifiers) -> Int {
         var flags = 0
-        if shortcut.modifiers.contains(.command) { flags |= cmdKey }
-        if shortcut.modifiers.contains(.shift) { flags |= shiftKey }
-        if shortcut.modifiers.contains(.option) { flags |= optionKey }
-        if shortcut.modifiers.contains(.control) { flags |= controlKey }
-        let id = EventHotKeyID(signature: 0x4452_5750, id: 1)
-        return RegisterEventHotKey(UInt32(code), UInt32(flags), id, GetApplicationEventTarget(), 0, &reference) == noErr
+        if modifiers.contains(.command) { flags |= cmdKey }
+        if modifiers.contains(.shift) { flags |= shiftKey }
+        if modifiers.contains(.option) { flags |= optionKey }
+        if modifiers.contains(.control) { flags |= controlKey }
+        return flags
+    }
+
+    /// Spotlight, screenshots, Mission Control… as set in System Settings.
+    private static func isUsedBySystem(code: Int, flags: Int) -> Bool {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return keys.contains {
+            $0[kHISymbolicHotKeyEnabled] as? Bool == true && $0[kHISymbolicHotKeyCode] as? Int == code && $0[kHISymbolicHotKeyModifiers] as? Int == flags
+        }
     }
 }

@@ -74,6 +74,14 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var toolbarShortcut: Shortcut? = .defaultToolbar
     public var boardShortcut: Shortcut? = .defaultBoard
     public var clearShortcut: Shortcut? = .defaultClear
+    public var screenshotShortcut: Shortcut? = .defaultScreenshot
+    public var zoomShortcut: Shortcut? = .defaultZoom
+
+    /// The shortcuts of every action except this one.
+    public func otherShortcuts(than action: KeyPath<Preferences, Shortcut?>) -> [Shortcut?] {
+        let all: [KeyPath<Preferences, Shortcut?>] = [\.toggleShortcut, \.toolbarShortcut, \.boardShortcut, \.clearShortcut, \.screenshotShortcut, \.zoomShortcut]
+        return all.filter { $0 != action }.map { self[keyPath: $0] }
+    }
 
     public static let laserRange = 0.3...5.0
     public static let fadeDelayRange = 0.3...15.0
@@ -87,7 +95,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             boardPattern, boardOpacity, boardSpacing, boardX, boardY, boardWidth,
             boardHeight, alwaysOn, showsBorder, cursor, smoothing, clearsOnHide,
             laserDuration, fadeDelay, fadeDuration, startsHidden, lockedDisplay, lockedDisplayName,
-            screenshotFolder, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut
+            screenshotFolder, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut
     }
 
     public init() {}
@@ -117,6 +125,10 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.lockedDisplay, &lockedDisplay); read(.lockedDisplayName, &lockedDisplayName); read(.screenshotFolder, &screenshotFolder)
         readShortcut(.toggleShortcut, &toggleShortcut); readShortcut(.toolbarShortcut, &toolbarShortcut)
         readShortcut(.boardShortcut, &boardShortcut); readShortcut(.clearShortcut, &clearShortcut)
+        readShortcut(.screenshotShortcut, &screenshotShortcut); readShortcut(.zoomShortcut, &zoomShortcut)
+        // Settings saved before these two existed can already use their keys for something else.
+        if !c.contains(.screenshotShortcut), otherShortcuts(than: \.screenshotShortcut).contains(screenshotShortcut) { screenshotShortcut = nil }
+        if !c.contains(.zoomShortcut), otherShortcuts(than: \.zoomShortcut).contains(zoomShortcut) { zoomShortcut = nil }
         sanitize()
     }
 
@@ -142,6 +154,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         // Written even when nil: a removed shortcut must not come back as its default.
         try c.encode(toggleShortcut, forKey: .toggleShortcut); try c.encode(toolbarShortcut, forKey: .toolbarShortcut)
         try c.encode(boardShortcut, forKey: .boardShortcut); try c.encode(clearShortcut, forKey: .clearShortcut)
+        try c.encode(screenshotShortcut, forKey: .screenshotShortcut); try c.encode(zoomShortcut, forKey: .zoomShortcut)
     }
 
     /// Brings out-of-range values back to something usable.

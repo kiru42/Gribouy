@@ -23,30 +23,38 @@ private struct ShortcutSettings: View {
     let app: AppController
 
     var body: some View {
-        @Bindable var model = app.model
-        let p = model.prefs
         Form {
             Section {
-                ShortcutRow(app: app, title: tr("Draw or use the pointer", "Dessiner ou utiliser le pointeur", "Dibujar o usar el puntero"), detail: tr("Works in every app", "Fonctionne dans toutes les apps", "Funciona en todas las apps"),
-                            shortcut: $model.prefs.toggleShortcut, others: [p.toolbarShortcut, p.boardShortcut, p.clearShortcut])
-                if model.isHotKeyRefused {
-                    Label(tr("macOS refused this shortcut. Choose another one.", "macOS a refusé ce raccourci. Choisissez-en un autre.", "macOS ha rechazado este atajo. Elija otro."), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                ShortcutRow(app: app, title: tr("Show or hide the toolbar", "Afficher ou masquer la barre d'outils", "Mostrar u ocultar la barra de herramientas"), detail: nil, shortcut: $model.prefs.toolbarShortcut, others: [p.toggleShortcut, p.boardShortcut, p.clearShortcut])
-                ShortcutRow(app: app, title: tr("Show or hide the whiteboard", "Afficher ou masquer le tableau blanc", "Mostrar u ocultar la pizarra"), detail: nil, shortcut: $model.prefs.boardShortcut, others: [p.toggleShortcut, p.toolbarShortcut, p.clearShortcut])
-                ShortcutRow(app: app, title: tr("Clear everything", "Tout effacer", "Borrar todo"), detail: nil, shortcut: $model.prefs.clearShortcut, others: [p.toggleShortcut, p.toolbarShortcut, p.boardShortcut])
+                global(.toggle, tr("Draw or use the pointer", "Dessiner ou utiliser le pointeur", "Dibujar o usar el puntero"))
+                global(.screenshot, tr("Capture the screen", "Capturer l'écran", "Capturar la pantalla"))
+                global(.zoom, tr("Zoom", "Zoomer", "Zoom"))
+            } header: {
+                Text(tr("In every app", "Dans toutes les apps", "En todas las apps"))
             }
             Section(tr("While drawing", "Pendant le dessin", "Mientras dibuja")) {
+                row(\.toolbarShortcut, tr("Show or hide the toolbar", "Afficher ou masquer la barre d'outils", "Mostrar u ocultar la barra de herramientas"))
+                row(\.boardShortcut, tr("Show or hide the whiteboard", "Afficher ou masquer le tableau blanc", "Mostrar u ocultar la pizarra"))
+                row(\.clearShortcut, tr("Clear everything", "Tout effacer", "Borrar todo"))
                 fixed(tr("Tools", "Outils", "Herramientas"), "B P A R D O S T H L E, 1–9")
                 fixed(tr("Thinner, thicker", "Plus fin, plus épais", "Más fino, más grueso"), tr("[ and ]", "les 2 touches à droite de P", "las 2 teclas a la derecha de P"))
                 fixed(tr("Swap color", "Changer de couleur", "Cambiar de color"), "X")
                 fixed(tr("Straight line, regular shape", "Trait droit, forme régulière", "Línea recta, forma regular"), "⇧")
                 fixed(tr("Hold fading ink", "Retenir l'encre éphémère", "Retener la tinta efímera"), tr("Space", "Espace", "Espacio"))
                 fixed(tr("Undo, redo", "Annuler, rétablir", "Deshacer, rehacer"), "⌘Z, ⇧⌘Z")
-                fixed(tr("Capture the screen", "Capturer l'écran", "Capturar la pantalla"), Shortcut.screenshot.label)
-                fixed(tr("Zoom", "Zoom", "Zoom"), Shortcut.zoom.label)
                 fixed(tr("Leave drawing", "Quitter le dessin", "Salir del dibujo"), tr("Esc twice", "Échap deux fois", "Esc dos veces"))
             }
+        }
+    }
+
+    private func row(_ shortcut: WritableKeyPath<Preferences, Shortcut?>, _ title: String) -> some View {
+        @Bindable var model = app.model
+        return ShortcutRow(app: app, title: title, shortcut: Binding { model.prefs[keyPath: shortcut] } set: { model.prefs[keyPath: shortcut] = $0 }, others: model.prefs.otherShortcuts(than: shortcut))
+    }
+
+    @ViewBuilder private func global(_ action: GlobalAction, _ title: String) -> some View {
+        row(action.shortcut, title)
+        if app.model.refusedHotKeys.contains(action) {
+            Label(tr("macOS already uses this shortcut. Choose another one.", "macOS utilise déjà ce raccourci. Choisissez-en un autre.", "macOS ya usa este atajo. Elija otro."), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }
 
@@ -58,7 +66,6 @@ private struct ShortcutSettings: View {
 private struct ShortcutRow: View {
     let app: AppController
     let title: String
-    let detail: String?
     @Binding var shortcut: Shortcut?
     let others: [Shortcut?]
     @State private var problem: Shortcut.Problem?
@@ -79,8 +86,6 @@ private struct ShortcutRow: View {
             Text(title)
             if let problem {
                 Text(message(problem)).foregroundStyle(.red)
-            } else if let detail {
-                Text(detail)
             }
         }
     }
@@ -134,7 +139,7 @@ private struct ShortcutRecorder: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         field.onRecord = onRecord
-        field.onRecording = { [weak app] in app?.suspendHotKey($0) }
+        field.onRecording = { [weak app] in app?.suspendHotKeys($0) }
         field.shortcut = shortcut
     }
 }

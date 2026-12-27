@@ -22,11 +22,12 @@ public struct Shortcut: Codable, Hashable, Sendable {
     public static let defaultBoard = Shortcut("E", .command)
     public static let defaultClear = Shortcut("K", .command)
     public static let settings = Shortcut(",", .command)
-    public static let screenshot = Shortcut("P", [.command, .shift])
-    public static let zoom = Shortcut("M", [.command, .shift])
+    // These two work in every app: ⇧⌘P and ⇧⌘M would take shortcuts away from code editors and browsers.
+    public static let defaultScreenshot = Shortcut("P", [.control, .option])
+    public static let defaultZoom = Shortcut("M", [.control, .option])
 
     static let reserved: Set<Shortcut> = [
-        settings, screenshot, zoom,
+        settings,
         Shortcut("C", .command), Shortcut("V", .command), Shortcut("X", .command), Shortcut("D", .command),
         Shortcut("Z", .command), Shortcut("Z", [.command, .shift]), Shortcut("Q", .command), Shortcut("W", .command),
     ]
@@ -61,9 +62,9 @@ public enum KeyCommand: Equatable, Sendable {
         case preferences.toolbarShortcut: return .toggleToolbar
         case preferences.boardShortcut: return .toggleBoard
         case preferences.clearShortcut: return .clear
+        case preferences.screenshotShortcut: return .screenshot
+        case preferences.zoomShortcut: return .zoom
         case .settings: return .openSettings
-        case .screenshot: return .screenshot
-        case .zoom: return .zoom
         default: break
         }
         if modifiers.contains(.command) {

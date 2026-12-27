@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import GribouyCore
 
@@ -110,6 +111,35 @@ final class SelfTest {
             fflush(stdout)
             exit(failures == 0 ? 0 : 1)
         }
+    }
+
+    /// Sends what macOS sends when a global shortcut is pressed.
+    private func checkHotKeys() async {
+        func press(_ id: UInt32) {
+            var event: EventRef?
+            CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &event)
+            var key = EventHotKeyID(signature: HotKeys.signature, id: id)
+            SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &key)
+            SendEventToEventTarget(event, GetApplicationEventTarget())
+        }
+        // Installed last, so it answers before the app: no screenshot is taken.
+        var pressed: [GlobalAction] = []
+        let keys = HotKeys { pressed.append($0) }
+        for action in GlobalAction.allCases { press(action.rawValue) }
+        press(99)
+        check(pressed == [.toggle, .screenshot, .zoom], "each global shortcut runs its own action")
+        let free = Shortcut("Y", [.control, .option, .command, .shift])
+        check(keys.register(free, for: .zoom) && keys.register(nil, for: .zoom), "a free shortcut is accepted")
+        check(!keys.register(Shortcut("4", [.command, .shift]), for: .zoom), "a shortcut of macOS is reported")
+        _ = keys.register(nil, for: .zoom)
+        check(app.model.refusedHotKeys.isEmpty, "the default global shortcuts are free (\(app.model.refusedHotKeys))")
+        keys.uninstall()
+        press(GlobalAction.toggle.rawValue)
+        await wait(100)
+        check(!app.isDrawing, "the global shortcut leaves drawing")
+        press(GlobalAction.toggle.rawValue)
+        await wait(100)
+        check(app.isDrawing, "the global shortcut draws again")
     }
 
     /// The first launch shows the welcome card. Every way to close it, and only once.
@@ -489,6 +519,7 @@ final class SelfTest {
         await wait(200)
         check(engine.figures.count == 5, "drawings are kept")
 
+        await checkHotKeys()
         await clickToolbar()
         await everyScreen()
         await randomUse()

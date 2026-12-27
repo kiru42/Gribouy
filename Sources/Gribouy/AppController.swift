@@ -37,7 +37,7 @@ final class AppController: NSObject, CanvasDelegate {
     private let toast = ToastPanel()
     private(set) var editor: TextEditor?
 
-    private var hotKey: HotKey!
+    private var hotKeys: HotKeys!
     private var displayLink: CADisplayLink?
     private var monitor: Any?
     private var screen: NSScreen = NSScreen.main ?? NSScreen.screens.first ?? NSScreen()
@@ -50,6 +50,7 @@ final class AppController: NSObject, CanvasDelegate {
     private var saveTimer: Timer?
     private var zoomIndex = Constants.initialZoomIndex
     private var zoomFocus = CGPoint.zero
+    private var wasDrawingBeforeZoom = true
     private var lastZoomStep: TimeInterval = 0
     private var isCapturing = false
 
@@ -107,8 +108,8 @@ final class AppController: NSObject, CanvasDelegate {
 
         model.onSlideChanged = { [weak self] in self?.layoutControls() }
         model.onPreferencesChanged = { [weak self] in self?.preferencesChanged(from: $0) }
-        hotKey = HotKey { [weak self] in self?.toggleDrawing() }
-        registerHotKey()
+        hotKeys = HotKeys { [weak self] in self?.hotKeyPressed($0) }
+        registerHotKeys()
         applyPreferences()
 
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
@@ -190,7 +191,7 @@ final class AppController: NSObject, CanvasDelegate {
     private func preferencesChanged(from old: Preferences) {
         let p = model.prefs
         if p.tool != old.tool || p.colorIndex != old.colorIndex || p.widthIndex != old.widthIndex { commitText() }
-        if p.toggleShortcut != old.toggleShortcut { registerHotKey() }
+        if GlobalAction.allCases.contains(where: { p[keyPath: $0.shortcut] != old[keyPath: $0.shortcut] }) { registerHotKeys() }
         if p.showsBoard != old.showsBoard, !p.showsBoard { model.isBoardPanelOpen = false; model.isBoardResizing = false }
         applyPreferences()
         if p.palette != old.palette { redrawAll() }
@@ -221,14 +222,27 @@ final class AppController: NSObject, CanvasDelegate {
         model.prefs = p
     }
 
-    private func registerHotKey() { model.isHotKeyRefused = !hotKey.register(model.prefs.toggleShortcut) }
+    private func registerHotKeys() {
+        model.refusedHotKeys = Set(GlobalAction.allCases.filter { !hotKeys.register(model.prefs[keyPath: $0.shortcut], for: $0) })
+    }
 
-    /// While a new shortcut is typed in the settings, the current one must not fire.
-    func suspendHotKey(_ suspended: Bool) { if suspended { _ = hotKey.register(nil) } else { registerHotKey() } }
+    /// While a new shortcut is typed in the settings, the current ones must not fire.
+    func suspendHotKeys(_ suspended: Bool) {
+        if suspended { for action in GlobalAction.allCases { _ = hotKeys.register(nil, for: action) } } else { registerHotKeys() }
+    }
+
+    private func hotKeyPressed(_ action: GlobalAction) {
+        switch action {
+        case .toggle: toggleDrawing()
+        // Not in the middle of a stroke.
+        case .screenshot: if !engine.isBusy { takeScreenshot() }
+        case .zoom: if !engine.isBusy { toggleZoom() }
+        }
+    }
 
     @objc private func keyboardLayoutChanged() {
         Keyboard.layoutChanged()
-        registerHotKey()
+        registerHotKeys()
     }
 
     // MARK: Modes
@@ -539,7 +553,7 @@ final class AppController: NSObject, CanvasDelegate {
 
     func canvasRightClick() {
         switch zoom {
-        case .following: exitZoom(); return
+        case .following: leaveZoom(); return
         case .drawing: resumeZoom(); return
         case .capturing: return
         case .off: break
@@ -644,10 +658,10 @@ final class AppController: NSObject, CanvasDelegate {
 
         if zoom == .following {
             switch key {
-            case Key.escape: exitZoom()
+            case Key.escape: leaveZoom()
             case Key.up, "+", "=": changeZoom(by: 1)
             case Key.down, "-": changeZoom(by: -1)
-            default: if Shortcut(key, modifiers) == .zoom { exitZoom() }
+            default: if Shortcut(key, modifiers) == model.prefs.zoomShortcut { leaveZoom() }
             }
             return true
         }
@@ -721,7 +735,7 @@ final class AppController: NSObject, CanvasDelegate {
         if engine.selection != nil { engine.deselect(); return }
         if model.isBoardPanelOpen { model.isBoardPanelOpen = false; return }
         if model.slide != .main { model.slide = .main; return }
-        if zoom == .drawing { exitZoom(); return }
+        if zoom == .drawing { leaveZoom(); return }
         let now = CACurrentMediaTime()
         if now - lastEscape < 0.3 { lastEscape = 0; setDrawing(false) } else { lastEscape = now }
     }
@@ -858,12 +872,19 @@ final class AppController: NSObject, CanvasDelegate {
         switch zoom {
         case .off: startZoom()
         case .capturing: break
-        case .following, .drawing: exitZoom()
+        case .following, .drawing: leaveZoom()
         }
+    }
+
+    /// Back to the app in use when the zoom was started from there.
+    private func leaveZoom() {
+        exitZoom()
+        if !wasDrawingBeforeZoom { setDrawing(false) }
     }
 
     private func startZoom() {
         guard !isCapturing, checkCapturePermission() else { return }
+        wasDrawingBeforeZoom = isDrawing
         setDrawing(true)
         finishGesture()
         setBoardResizing(false)
@@ -887,6 +908,7 @@ final class AppController: NSObject, CanvasDelegate {
                 toast.show(tr("Click to draw, scroll to zoom, Esc to leave", "Cliquez pour dessiner, défilez pour zoomer, Échap pour quitter", "Haga clic para dibujar, desplácese para ampliar, Esc para salir"), on: screen)
             } catch {
                 if zoom == .capturing { zoom = .off }
+                if !wasDrawingBeforeZoom { setDrawing(false) }
                 captureFailed(error)
             }
         }

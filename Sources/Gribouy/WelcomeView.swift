@@ -6,7 +6,7 @@ struct WelcomeView: View {
 
     var body: some View {
         // Not shown when another app already has the shortcut.
-        let shortcut = app.model.isHotKeyRefused ? nil : app.model.prefs.toggleShortcut?.label
+        let shortcut = app.model.refusedHotKeys.contains(.toggle) ? nil : app.model.prefs.toggleShortcut?.label
         VStack(spacing: 20) {
             VStack(spacing: 10) {
                 Image(nsImage: NSImage(named: "Logo") ?? NSImage()).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
