@@ -34,16 +34,16 @@ jobs:
         run: |
           if [[ "$REF_TYPE" == tag ]]; then export VERSION="${REF_NAME#v}"; fi
           scripts/build-app.sh
-          lipo -archs build/DrawPen.app/Contents/MacOS/DrawPen
+          lipo -archs build/Gribouy.app/Contents/MacOS/Gribouy
       - name: DMG
         run: |
           scripts/make-dmg.sh
-          cd build && shasum -a 256 DrawPen.dmg | tee SHA256SUMS.txt
+          cd build && shasum -a 256 Gribouy.dmg | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: DrawPen-dmg
+          name: Gribouy-dmg
           path: |
-            build/DrawPen.dmg
+            build/Gribouy.dmg
             build/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: DrawPen-dmg
+          name: Gribouy-dmg
           path: dist
       - name: Release
         env:
@@ -64,10 +64,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          printf '%s\n' "DrawPen pour macOS 14 ou plus récent (Apple silicon et Intel)." "" \
+          printf '%s\n' "Gribouy pour macOS 14 ou plus récent (Apple silicon et Intel)." "" \
             "L'app n'est pas encore notariée par Apple. Au premier lancement, ouvrez Réglages Système > Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même »." > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --verify-tag --title "DrawPen ${TAG#v}" --notes-file notes.md
+            gh release create "$TAG" dist/* --verify-tag --title "Gribouy ${TAG#v}" --notes-file notes.md
           fi

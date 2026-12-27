@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "DrawPen",
+    name: "Gribouy",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "DrawPenCore"),
+        .target(name: "GribouyCore"),
         .executableTarget(
-            name: "DrawPen",
-            dependencies: ["DrawPenCore"],
+            name: "Gribouy",
+            dependencies: ["GribouyCore"],
             exclude: ["Resources"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "DrawPenCoreTests", dependencies: ["DrawPenCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "GribouyCoreTests", dependencies: ["GribouyCore"], resources: [.copy("Fixtures")]),
     ]
 )

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 138 764 764" width="32" height="32">
+  <defs>
+  <mask id="e">
+  <rect width="1024" height="1024" fill="#fff"/>
+  <circle cx="410" cy="478" r="104" fill="#000"/>
+  <circle cx="626" cy="478" r="104" fill="#000"/>
+  </mask>
+  </defs>
+  <g mask="url(#e)">
+  <path d="M301 362L655 289L242 557L740 419L304 697L779 569L488 782" fill="none" stroke="#000" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="430" cy="488" r="50"/>
+  <circle cx="646" cy="488" r="50"/>
+</svg>

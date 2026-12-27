@@ -1,10 +1,10 @@
 # Licences tierces / Third-party licences
 
-DrawPen est sous licence MIT, © 2026 Kiruban (kiru42) : voir [LICENSE](LICENSE). Les icônes de l'app et de la barre des menus viennent du [DrawPen d'origine](https://github.com/DmytroVasin/DrawPen), sous licence MIT, © 2024 Dmytro Vasin.
+Gribouy est sous licence MIT, © 2026 Kiruban (kiru42) : voir [LICENSE](LICENSE).
 
 ## perfect-freehand
 
-`Sources/DrawPenCore/Stroke.swift` est un portage en Swift de [perfect-freehand](https://github.com/steveruizok/perfect-freehand).
+`Sources/GribouyCore/Stroke.swift` est un portage en Swift de [perfect-freehand](https://github.com/steveruizok/perfect-freehand).
 
 ```
 MIT License

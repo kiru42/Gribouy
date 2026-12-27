@@ -1,4 +1,6 @@
-# DrawPen pour macOS
+<img src="design/logo.svg" alt="" width="96">
+
+# Gribouy pour macOS
 
 Dessinez par-dessus n'importe quelle app : pinceau, flèches, formes, texte, laser, tableau blanc et zoom.
 
@@ -8,8 +10,8 @@ App native écrite en Swift (AppKit et SwiftUI), sans Electron : moins de 10 Mo,
 
 Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 
-1. Téléchargez DrawPen sur [kiru42.github.io/DrawPen](https://kiru42.github.io/DrawPen/).
-2. Glissez DrawPen dans Applications.
+1. Téléchargez Gribouy sur [kiru42.github.io/Gribouy](https://kiru42.github.io/Gribouy/).
+2. Glissez Gribouy dans Applications.
 3. Au premier lancement, macOS bloque l'app, car elle n'est pas encore notariée par Apple. Ouvrez Réglages Système > Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même ».
 
 ## Utiliser
@@ -32,18 +34,20 @@ La capture et le zoom demandent l'autorisation « Enregistrement de l'écran ».
 
 Il faut Xcode 26 ou plus récent.
 
-- `Sources/DrawPenCore` : moteur de dessin, sans interface.
-- `Sources/DrawPen` : fenêtres, clavier, réglages.
+- `Sources/GribouyCore` : moteur de dessin, sans interface.
+- `Sources/Gribouy` : fenêtres, clavier, réglages.
 
 ```bash
 swift test
 scripts/build-app.sh debug
-build/DrawPen.app/Contents/MacOS/DrawPen --self-test
+build/Gribouy.app/Contents/MacOS/Gribouy --self-test
 ```
 
 `scripts/build-app.sh` assemble l'app finale et `scripts/make-dmg.sh` son DMG. `--self-test` pilote la vraie app avec des événements clavier et souris. Lancez-le session ouverte et écran allumé, sinon certains contrôles sont ignorés.
 
-Le site est dans `site` et se publie à chaque push sur `main`.
+L'app et le site existent en anglais, en français et en espagnol. Les textes de l'app sont dans les appels à `tr`, ceux du site dans `site/strings.mjs`. `node site/build.mjs` écrit le site dans `build/site`, et chaque push sur `main` le publie.
+
+Le logo est dans `design`. Après une modification, lancez `scripts/make-icons.sh`.
 
 ## Publier une version
 
