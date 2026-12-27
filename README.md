@@ -30,6 +30,8 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 
 La capture et le zoom demandent l'autorisation « Enregistrement de l'écran ». L'app n'envoie aucune donnée.
 
+Vos dessins sont gardés sur votre Mac, dans `~/Library/Application Support/Gribouy`, et reviennent à l'ouverture de l'app. Pour ne rien garder, cochez « Effacer les dessins en quittant » dans les réglages.
+
 ## Développer
 
 Il faut Xcode 26 ou plus récent.

@@ -29,7 +29,7 @@ public struct DrawingDocument: Equatable, Sendable {
     public internal(set) var figures: [Figure] = []
     var undoStack: [[Figure]] = []
     var redoStack: [[Figure]] = []
-    public init() {}
+    public init(figures: [Figure] = []) { self.figures = figures }
 }
 
 /// All the drawing behavior, without any UI. Points use a top-left origin.

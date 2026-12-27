@@ -43,6 +43,10 @@ final class AppController: NSObject, CanvasDelegate {
     private var documents: [String: DrawingDocument] = [:]
     private var documentDisplay = ""
     private var stashedDocument: DrawingDocument?
+    private let store: DrawingStore
+    /// What the store has for each display.
+    private var savedFigures: [String: [Figure]] = [:]
+    private var saveTimer: Timer?
     private var zoomIndex = Constants.initialZoomIndex
     private var zoomFocus = CGPoint.zero
     private var lastZoomStep: TimeInterval = 0
@@ -59,7 +63,7 @@ final class AppController: NSObject, CanvasDelegate {
     private var settingsWindow: NSWindow?
     private var appBeforeSettings: NSRunningApplication?
 
-    init(model: Model) { self.model = model }
+    init(model: Model, store: DrawingStore = .standard) { (self.model, self.store) = (model, store) }
 
     // MARK: Start
 
@@ -89,7 +93,10 @@ final class AppController: NSObject, CanvasDelegate {
         }
         boardFrame.onDone = { [weak self] in self?.setBoardResizing(false) }
 
-        engine.onFiguresChanged = { [weak self] in self?.canvas.figures.invalidate($0) }
+        engine.onFiguresChanged = { [weak self] in
+            self?.canvas.figures.invalidate($0)
+            self?.saveDrawingsSoon()
+        }
         engine.onOverlayChanged = { [weak self] in self?.canvas.overlay.invalidate($0) }
         engine.onSelectionChanged = { [weak self] in self?.engineChanged() }
         canvas.figures.paint = { [weak self] in self?.paintFigures($0, $1) }
@@ -112,10 +119,52 @@ final class AppController: NSObject, CanvasDelegate {
                                                             name: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, suspensionBehavior: .deliverImmediately)
     }
 
-    func quit() {
+    func quit() { NSApp.terminate(nil) }
+
+    /// Also called when the Mac restarts.
+    func willQuit() {
         commitText()
         model.save()
-        NSApp.terminate(nil)
+        saveDrawings()
+        store.finish()
+    }
+
+    // MARK: Saved drawings
+
+    private func saveDrawingsSoon() {
+        guard saveTimer == nil else { return }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.saveTimer = nil
+                // Not in the middle of a stroke.
+                if self.engine.isBusy { self.saveDrawingsSoon() } else { self.saveDrawings() }
+            }
+        }
+    }
+
+    func saveDrawings() {
+        saveTimer?.invalidate()
+        saveTimer = nil
+        if model.prefs.clearsOnHide {
+            savedFigures = [:]
+            store.removeAll()
+            return
+        }
+        var current = documents.mapValues(\.figures)
+        // While zooming, the engine holds the drawings made on the zoomed picture.
+        if !documentDisplay.isEmpty { current[documentDisplay] = stashedDocument?.figures ?? engine.figures }
+        for (display, figures) in current where figures != savedFigures[display] ?? [] {
+            store.save(figures, display: display)
+            savedFigures[display] = figures
+        }
+    }
+
+    private func savedDocument(_ display: String) -> DrawingDocument {
+        guard !model.prefs.clearsOnHide else { return DrawingDocument() }
+        let figures = store.load(display: display)
+        savedFigures[display] = figures
+        return DrawingDocument(figures: figures)
     }
 
     // MARK: Preferences
@@ -128,6 +177,7 @@ final class AppController: NSObject, CanvasDelegate {
         applyPreferences()
         if p.palette != old.palette { redrawAll() }
         if p.lockedDisplay != old.lockedDisplay, isVisible { place(on: preferredScreen()) }
+        if p.clearsOnHide != old.clearsOnHide { saveDrawings() }
         if p.alwaysOn != old.alwaysOn, !isDrawing { updatePointerMode() }
         if p.tool != old.tool || p.cursor != old.cursor { showCursorIcon() }
         model.saveSoon()
@@ -207,7 +257,7 @@ final class AppController: NSObject, CanvasDelegate {
     }
 
     /// In always-on mode drawings stay visible and clicks go to the apps below.
-    private func updatePointerMode() {
+    func updatePointerMode() {
         guard !isDrawing else { return }
         if model.prefs.alwaysOn {
             if !panel.isVisible { place(on: documentDisplay.isEmpty ? preferredScreen() : screen) }
@@ -250,7 +300,7 @@ final class AppController: NSObject, CanvasDelegate {
         if id != documentDisplay {
             finishGesture()
             exitZoom()
-            let previous = engine.exchangeDocument(documents[id] ?? DrawingDocument())
+            let previous = engine.exchangeDocument(documents[id] ?? savedDocument(id))
             if !documentDisplay.isEmpty { documents[documentDisplay] = previous }
             documents[id] = nil
             documentDisplay = id

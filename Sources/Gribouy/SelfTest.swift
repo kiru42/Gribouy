@@ -6,7 +6,7 @@ import GribouyCore
 /// Drives the real app with real events: `Gribouy --self-test [folder for pictures]`.
 /// Uses its own settings and exits with status 1 when a check fails.
 final class SelfTest {
-    static let isRequested = CommandLine.arguments.contains("--self-test") || drawsWindows
+    static let isRequested = CommandLine.arguments.contains("--self-test") || drawsWindows || reopened != nil
     /// `--windows [folder]` draws the settings without showing them, to check each language:
     /// `Gribouy --windows /tmp -AppleLanguages "(es)"`.
     static let drawsWindows = CommandLine.arguments.contains("--windows")
@@ -14,6 +14,13 @@ final class SelfTest {
         let suite = "io.github.kiru42.Gribouy.self-test"
         UserDefaults().removePersistentDomain(forName: suite)
         return Model(defaults: UserDefaults(suiteName: suite)!)
+    }()
+
+    /// `--reopened [folder] [count]`: opens the drawings a first run left there, adds one and quits.
+    private static let reopened = CommandLine.arguments.firstIndex(of: "--reopened")
+    static let store: DrawingStore = {
+        if let i = reopened { return DrawingStore(folder: URL(filePath: CommandLine.arguments[i + 1], directoryHint: .isDirectory)) }
+        return DrawingStore(folder: FileManager.default.temporaryDirectory.appending(path: "Gribouy self-test \(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory))
     }()
 
     private let app: AppController
@@ -88,11 +95,53 @@ final class SelfTest {
     func run() {
         setvbuf(stdout, nil, _IOLBF, 0)
         Task {
+            if let i = Self.reopened {
+                app.setDrawing(true)
+                await wait(200)
+                guard app.engine.figures.count == Int(CommandLine.arguments[i + 2]) else { exit(1) }
+                await drag([CGPoint(x: 300, y: 700), CGPoint(x: 350, y: 720), CGPoint(x: 400, y: 700)])
+                app.quit()
+                return
+            }
             await steps()
+            await reopen()
+            try? FileManager.default.removeItem(at: Self.store.folder)
             print("\(failures) failed, \(skipped) skipped")
             fflush(stdout)
             exit(failures == 0 ? 0 : 1)
         }
+    }
+
+    /// Quits and opens the app again, for real.
+    private func reopen() async {
+        app.model.prefs = Preferences()
+        app.setDrawing(true)
+        app.clear()
+        await wait(200)
+        await drag([CGPoint(x: 300, y: 300), CGPoint(x: 350, y: 380), CGPoint(x: 400, y: 300)])
+        app.pick(tool: .rectangle)
+        await drag([CGPoint(x: 500, y: 300), CGPoint(x: 560, y: 350), CGPoint(x: 620, y: 380)])
+        let count = app.engine.figures.count
+        await wait(1500)
+        app.setDrawing(false)
+        Self.store.finish()
+        let screens = NSScreen.screens.map(\.uuid)
+        let before = screens.map { Self.store.load(display: $0).count }
+        check(count == 2 && before.contains(2), "drawings are saved on their own (\(count), \(before))")
+
+        let next = Process()
+        next.executableURL = Bundle.main.executableURL
+        next.arguments = ["--reopened", Self.store.folder.path(percentEncoded: false), "\(count)"]
+        guard (try? next.run()) != nil else { check(false, "the app opens again"); return }
+        for _ in 0..<100 where next.isRunning { await wait(100) }
+        if next.isRunning { next.terminate(); check(false, "the app opened again quits"); return }
+        check(next.terminationStatus == 0, "drawings are back after opening the app again")
+        let after = screens.map { Self.store.load(display: $0).count }
+        check(after.reduce(0, +) == before.reduce(0, +) + 1, "quitting saves the last stroke (\(before), \(after))")
+
+        app.model.prefs.clearsOnHide = true
+        Self.store.finish()
+        check(!FileManager.default.fileExists(atPath: Self.store.folder.path(percentEncoded: false)), "nothing is kept when drawings are cleared on leaving")
     }
 
     /// Waits until every event posted so far has been handled.

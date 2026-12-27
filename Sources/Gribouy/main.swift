@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     override init() {
         #if DEBUG
-        app = AppController(model: SelfTest.isRequested ? SelfTest.model : Model())
+        app = AppController(model: SelfTest.isRequested ? SelfTest.model : Model(), store: SelfTest.isRequested ? SelfTest.store : .standard)
         #else
         app = AppController(model: Model())
         #endif
@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if DEBUG
         if SelfTest.isRequested { SelfTest(app: app).run(); return }
         #endif
-        if !app.model.prefs.startsHidden { app.setDrawing(true) }
+        if app.model.prefs.startsHidden { app.updatePointerMode() } else { app.setDrawing(true) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    func applicationWillTerminate(_ notification: Notification) { app.model.save() }
+    func applicationWillTerminate(_ notification: Notification) { app.willQuit() }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     // MARK: Menus
