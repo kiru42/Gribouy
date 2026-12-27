@@ -137,6 +137,49 @@ final class SelfTest {
         check(true, "4000 random actions without a crash")
     }
 
+    private func click(_ p: CGPoint) async {
+        mouse(.leftMouseDown, p); mouse(.leftMouseUp, p)
+        await wait(120)
+    }
+
+    /// Real clicks on the toolbar and its menus.
+    private func clickToolbar() async {
+        for orientation in ToolbarOrientation.allCases {
+            app.model.prefs = Preferences()
+            app.model.prefs.toolbarOrientation = orientation
+            (app.model.prefs.toolbarX, app.model.prefs.toolbarY) = (300, 200)
+            app.clear()
+            await wait(120)
+            let horizontal = orientation == .horizontal, bar = app.toolbarHost.frame, layout = ToolbarLayout(preferences: app.model.prefs)
+            let step = ToolbarLayout.item + ToolbarLayout.spacing, half = ToolbarLayout.item / 2, middle = ToolbarLayout.thickness / 2
+            func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint { horizontal ? CGPoint(x: bar.minX + along, y: bar.minY + across) : CGPoint(x: bar.minX + across, y: bar.minY + along) }
+            let first = (horizontal ? layout.head.width : layout.head.height) + ToolbarLayout.padding + half
+            func inMenu(_ entry: Int, of item: Int, count: Int, separators: Int) -> CGPoint {
+                point(layout.menuOffset(index: item, count: count, separatorsBefore: separators) + ToolbarLayout.padding + half + CGFloat(entry) * step, ToolbarLayout.thickness + ToolbarLayout.menuGap + middle)
+            }
+            await click(point(first + step, middle))
+            check(app.model.prefs.tool == .arrow && app.model.slide == .main, "\(orientation) bar: a click picks the arrow")
+            await click(point(first + step, middle))
+            check(app.model.slide == .shapes, "\(orientation) bar: a second click opens the shapes")
+            await click(inMenu(2, of: 1, count: 7, separators: 0))
+            check(app.model.prefs.tool == .rectangle && app.model.slide == .main, "\(orientation) bar: the rectangle is picked in the menu")
+            let color = first + 6 * step + 1 + ToolbarLayout.spacing
+            await click(point(color, middle))
+            check(app.model.slide == .colors, "\(orientation) bar: the colors open")
+            await click(inMenu(4, of: 6, count: 7, separators: 1))
+            check(app.model.prefs.colorIndex == 4 && app.model.slide == .main, "\(orientation) bar: a color is picked")
+            await click(point(color + step, middle))
+            // Next to the open menu, between the bar and the edge of its area: the canvas gets the drag.
+            let a = point(30, ToolbarLayout.thickness + ToolbarLayout.menuGap + 10), b = point(110, ToolbarLayout.thickness + ToolbarLayout.menuGap + 60)
+            await drag([a, CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), b])
+            check(app.engine.figures.count == 1 && app.model.slide == .main, "\(orientation) bar: drawing next to an open menu closes it")
+            app.engine.deselect(); app.engineChanged()
+            await click(point(color + 2 * step + 1 + ToolbarLayout.spacing, middle))
+            check(app.engine.figures.isEmpty && !app.model.canUndo == !app.engine.canUndo, "\(orientation) bar: undo")
+        }
+        app.model.prefs = Preferences()
+    }
+
     /// Each screen is covered in full and keeps its own drawings.
     private func everyScreen() async {
         let screens = NSScreen.screens
@@ -172,7 +215,61 @@ final class SelfTest {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: name + ".png"))
             }
+            await drawToolbars()
+            if let folder, let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 192, pixelsHigh: 192, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+                let logo = LogoButton(app: app)
+                rep.size = logo.bounds.size
+                logo.cacheDisplay(in: logo.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "logo.png"))
+            }
             exit(0)
+        }
+    }
+
+    /// Every state of the toolbar on one picture, light then dark.
+    private func drawToolbars() async {
+        guard let folder else { return }
+        for dark in [false, true] {
+            var pictures: [(NSImage, CGSize)] = []
+            func add(_ change: (Model) -> Void) async {
+                app.model.slide = .main; app.model.hintsShowLetters = nil; app.model.menuOpensBefore = false; app.model.canUndo = true
+                app.model.prefs = Preferences()
+                change(app.model)
+                let host = NSHostingView(rootView: ToolbarView(app: app).padding(20).background(dark ? Color(white: 0.25) : Color(red: 0.75, green: 0.84, blue: 0.93)).environment(\.colorScheme, dark ? .dark : .light))
+                host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                host.frame.size = host.fittingSize
+                await wait(80)
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let image = NSImage(size: host.bounds.size); image.addRepresentation(rep)
+                pictures.append((image, host.bounds.size))
+            }
+            await add { _ in }
+            await add { $0.prefs.tool = .rectangle; $0.prefs.lastShape = .rectangle; $0.canUndo = false }
+            for slide in [Slide.brushes, .shapes, .colors, .widths] { await add { $0.slide = slide } }
+            await add { $0.slide = .shapes; $0.menuOpensBefore = true; $0.prefs.toolbarReversed = true }
+            await add { $0.hintsShowLetters = true }
+            await add { $0.prefs.toolbarCollapsed = true }
+            await add { $0.prefs.toolbarOrientation = .vertical }
+            await add { $0.prefs.toolbarOrientation = .vertical; $0.slide = .colors; $0.prefs.tool = .laser }
+            await add { $0.prefs.toolbarOrientation = .vertical; $0.prefs.toolbarReversed = true; $0.prefs.toolbarCollapsed = true }
+            // Wide ones in two columns, then the vertical ones side by side.
+            let width: CGFloat = 1060
+            var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, places: [CGRect] = []
+            for (_, size) in pictures {
+                if x + size.width > width { x = 0; y += line; line = 0 }
+                places.append(CGRect(x: x, y: y, width: size.width, height: size.height)); x += size.width; line = max(line, size.height)
+            }
+            let height = y + line
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * 2), pixelsHigh: Int(height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+            rep.size = CGSize(width: width, height: height)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            (dark ? NSColor(white: 0.25, alpha: 1) : NSColor(srgbRed: 0.75, green: 0.84, blue: 0.93, alpha: 1)).setFill()
+            CGRect(x: 0, y: 0, width: width, height: height).fill()
+            for ((image, _), place) in zip(pictures, places) { image.draw(in: CGRect(x: place.minX, y: height - place.maxY, width: place.width, height: place.height)) }
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: dark ? "toolbar-dark.png" : "toolbar-light.png"))
         }
     }
 
@@ -191,7 +288,7 @@ final class SelfTest {
     private func steps() async {
         let engine = app.engine
         let symbols = Tool.allCases.map(\.symbol) + StampMark.allCases.map(\.symbol) + BoardPattern.allCases.map(\.symbol)
-            + ["cursorarrow", "pencil.tip.crop.circle", "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
+            + ["cursorarrow", "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
         for s in symbols where NSImage(systemSymbolName: s, accessibilityDescription: nil) == nil { check(false, "missing symbol \(s)") }
         let frontBefore = NSWorkspace.shared.frontmostApplication
         app.setDrawing(true)
@@ -287,9 +384,12 @@ final class SelfTest {
         app.setDrawing(false)
         await wait(150)
         check(app.panel.isVisible && app.panel.ignoresMouseEvents && !app.panel.isKeyWindow, "always-on: visible, clicks go through")
-        app.setDrawing(true)
+        let logo = NSApp.windows.first { $0.isVisible && $0.contentView is LogoButton }
+        check(logo != nil && NSImage(named: "Logo") != nil, "always-on: the logo is on screen")
+        _ = logo?.contentView?.accessibilityPerformPress()
         await wait(100)
-        checkOnScreen(app.panel.isKeyWindow && !app.panel.ignoresMouseEvents, "drawing again")
+        checkOnScreen(app.panel.isKeyWindow && !app.panel.ignoresMouseEvents, "the logo draws again")
+        check(logo?.isVisible == false, "the logo leaves while drawing")
         app.model.prefs.alwaysOn = false
 
         await key(Key.escape); await key(Key.escape)
@@ -302,12 +402,20 @@ final class SelfTest {
         await wait(200)
         check(engine.figures.count == 5, "drawings are kept")
 
+        await clickToolbar()
         await everyScreen()
         await randomUse()
         app.setDrawing(true)
         await wait(100)
 
-        for _ in 0..<3 { await everyScreen() }
+        // ROUNDS=8 repeats the random actions, to catch what fails only now and then.
+        await everyScreen()
+        for _ in 1..<max(1, Int(ProcessInfo.processInfo.environment["ROUNDS"] ?? "") ?? 1) {
+            await randomUse()
+            app.setDrawing(true)
+            await wait(100)
+            await everyScreen()
+        }
 
         // Performance.
         check(app.isDrawing, "still drawing after the random actions")

@@ -13,7 +13,10 @@ struct ToastMessage: Equatable {
 /// What the SwiftUI views show.
 @Observable final class Model {
     var prefs: Preferences { didSet { if prefs != oldValue { onPreferencesChanged(oldValue) } } }
-    var slide: Slide = .main
+    /// The menu open next to the toolbar; `.main` when none is.
+    var slide: Slide = .main { didSet { if slide != oldValue { onSlideChanged() } } }
+    var menuOpensBefore = false
+    var canUndo = false
     /// nil: hidden. Letters and numbers alternate each time ⌘ is held.
     var hintsShowLetters: Bool?
     var selection: Figure?
@@ -24,6 +27,7 @@ struct ToastMessage: Equatable {
     var isHotKeyRefused = false
 
     @ObservationIgnored var onPreferencesChanged: (Preferences) -> Void = { _ in }
+    @ObservationIgnored var onSlideChanged: () -> Void = {}
     @ObservationIgnored private var saveTimer: Timer?
     @ObservationIgnored private let defaults: UserDefaults
     private static let key = "preferences"
@@ -52,5 +56,16 @@ struct ToastMessage: Equatable {
     var palette: Palette { Palette(hexColors: prefs.palette) }
 
     /// The number key of a toolbar item.
+    /// How many entries the open menu has, and the toolbar item it belongs to.
+    var openMenu: (item: Preferences.ToolbarItem, count: Int)? {
+        switch slide {
+        case .main: nil
+        case .brushes: (.brushes, prefs.visibleBrushes.count)
+        case .shapes: (.shapes, prefs.visibleShapes.count)
+        case .colors: (.color, Palette.count)
+        case .widths: (.width, WidthSpec.all.count)
+        }
+    }
+
     func number(of item: Preferences.ToolbarItem) -> Int? { prefs.toolbarItems.firstIndex(of: item).map { $0 + 1 } }
 }

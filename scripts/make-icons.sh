@@ -15,5 +15,6 @@ iconutil -c icns "$set" -o "$resources/AppIcon.icns"
 rsvg-convert -w 32 -h 32 design/menu-bar.svg -o "$resources/trayIconTemplate@2x.png"
 # The website: the icon without the margin macOS wants.
 sed 's/viewBox="0 0 1024 1024"/viewBox="100 100 824 824"/' design/logo.svg > site/public/logo.svg
+rsvg-convert -f pdf site/public/logo.svg -o "$resources/Logo.pdf"
 rsvg-convert -w 180 -h 180 site/public/logo.svg -o site/public/icon.png
 rsvg-convert -w 1200 -h 630 design/share.svg -o site/public/share.png

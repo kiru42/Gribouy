@@ -2,19 +2,24 @@ import GribouyCore
 import SwiftUI
 
 extension View {
-    func toolbarSurface(_ radius: CGFloat = 12) -> some View {
-        background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.primary.opacity(0.12)))
+    func toolbarSurface(_ radius: CGFloat = 14) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.regularMaterial)
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        }
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.primary.opacity(0.12)))
     }
 }
 
 struct ItemStyle: ButtonStyle {
     var isActive = false
-    func makeBody(configuration: Configuration) -> some View { Content(configuration: configuration, isActive: isActive) }
+    /// Its menu is open.
+    var isOpen = false
+    func makeBody(configuration: Configuration) -> some View { Content(configuration: configuration, isActive: isActive, isOpen: isOpen) }
 
     private struct Content: View {
         let configuration: Configuration
-        let isActive: Bool
+        let isActive: Bool, isOpen: Bool
         @State private var isHovered = false
         @Environment(\.isEnabled) private var isEnabled
 
@@ -22,7 +27,7 @@ struct ItemStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .frame(width: ToolbarLayout.item, height: ToolbarLayout.item)
-                .background(isActive ? Color.accentColor : .primary.opacity(configuration.isPressed ? 0.2 : isHovered ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 7))
+                .background(isActive ? Color.accentColor : .primary.opacity(configuration.isPressed ? 0.2 : isHovered || isOpen ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.35)
                 .onHover { isHovered = $0 }
@@ -49,50 +54,90 @@ extension Color {
     init(rgb: RGB) { self.init(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b) }
 }
 
-struct WidthDot: View {
+/// A stroke rather than a dot, which would look like one more color.
+struct WidthIcon: View {
     let index: Int
-    var body: some View { Circle().fill(.primary).frame(width: 4 + CGFloat(index) * 3.5, height: 4 + CGFloat(index) * 3.5) }
+    var body: some View {
+        Capsule().fill(.primary).frame(width: 20, height: [1.5, 3, 5, 7.5, 10.5][index.clamped(0, 4)]).rotationEffect(.degrees(-35))
+    }
 }
 
-/// The square end of the toolbar: grips, close button and mode switch.
+/// A bright dot and the curved trail that fades behind it.
+struct LaserIcon: View {
+    var body: some View {
+        Canvas { context, size in
+            let head = CGPoint(x: size.width - 5, y: 5.5)
+            var trail = Path()
+            trail.move(to: CGPoint(x: 1, y: size.height - 3))
+            trail.addQuadCurve(to: CGPoint(x: head.x - 1, y: head.y - 3.6), control: CGPoint(x: 3, y: 4))
+            trail.addLine(to: CGPoint(x: head.x + 2, y: head.y + 3.4))
+            trail.addQuadCurve(to: CGPoint(x: 1, y: size.height - 3), control: CGPoint(x: 7, y: 8))
+            context.opacity = 0.45
+            context.fill(trail, with: .foreground)
+            context.opacity = 1
+            let dot = Path(ellipseIn: CGRect(x: head.x - 4.5, y: head.y - 4.5, width: 9, height: 9))
+            context.blendMode = .clear
+            context.fill(dot, with: .color(.black))
+            context.blendMode = .normal
+            context.fill(dot, with: .foreground)
+        }
+        .frame(width: 20, height: 19)
+    }
+}
+
+/// The system pencil looks too much like the line.
+struct PenIcon: View {
+    var body: some View {
+        Canvas { context, _ in
+            var tip = Path()
+            tip.addLines([CGPoint(x: 3.5, y: 21), CGPoint(x: 0.5, y: 15), CGPoint(x: 6.5, y: 15)])
+            tip.closeSubpath()
+            context.fill(Path(roundedRect: CGRect(x: 0.5, y: 0.5, width: 6, height: 3), cornerRadius: 1.2), with: .foreground)
+            context.fill(Path(CGRect(x: 0.5, y: 4.7, width: 6, height: 9)), with: .foreground)
+            context.fill(tip, with: .foreground)
+        }
+        .frame(width: 7, height: 21).rotationEffect(.degrees(40))
+    }
+}
+
+/// The end of the toolbar that never moves: a grip and the mode switch.
 struct ToolbarHead: View {
     let app: AppController
-    let isPointerMode: Bool
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            grip
-            Button { app.toggleDrawing() } label: {
-                Image(systemName: isPointerMode ? "pencil.tip.crop.circle" : "cursorarrow")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(hint(isPointerMode ? tr("Draw", "Dessiner", "Dibujar") : tr("Use the pointer", "Utiliser le pointeur", "Usar el puntero"), app.model.prefs.toggleShortcut?.label))
-            .accessibilityLabel(isPointerMode ? tr("Draw", "Dessiner", "Dibujar") : tr("Use the pointer", "Utiliser le pointeur", "Usar el puntero"))
-            grip
+        let prefs = app.model.prefs, size = ToolbarLayout.head(prefs.toolbarOrientation)
+        let isHorizontal = prefs.toolbarOrientation == .horizontal
+        let stack = isHorizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        let title = tr("Use the pointer", "Utiliser le pointeur", "Usar el puntero")
+        // The grip is always at the outer end.
+        let isGripLast = prefs.toolbarReversed
+        stack {
+            if !isGripLast { grip(isHorizontal) }
+            Button { app.toggleDrawing() } label: { Image(systemName: "cursorarrow").font(.system(size: 17, weight: .medium)) }
+                .buttonStyle(ItemStyle())
+                .help(hint(title, prefs.toggleShortcut?.label)).accessibilityLabel(title)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isHorizontal ? (isGripLast ? .trailing : .leading) : (isGripLast ? .bottom : .top))
+            if isGripLast { grip(isHorizontal) }
         }
-        .frame(width: ToolbarLayout.head.width, height: ToolbarLayout.head.height)
-        .toolbarSurface()
-        .overlay(alignment: .topTrailing) {
-            if isHovered, !isPointerMode {
-                Button { app.toggleToolbar() } label: {
-                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 16, height: 16)
-                        .background(.primary.opacity(0.12), in: Circle()).contentShape(Circle())
-                }
-                .buttonStyle(.plain).padding(4)
-                .help(hint(tr("Hide the toolbar", "Masquer la barre d'outils", "Ocultar la barra de herramientas"), app.model.prefs.toolbarShortcut?.label))
-                .accessibilityLabel(tr("Hide the toolbar", "Masquer la barre d'outils", "Ocultar la barra de herramientas"))
-            }
-        }
+        .frame(width: size.width, height: size.height)
         .onHover { isHovered = $0 }
     }
 
-    private var grip: some View {
-        DragGrip(began: app.toolbarDragBegan, moved: app.toolbarDragMoved, ended: app.toolbarDragEnded)
-            .frame(width: 18).frame(maxHeight: .infinity)
+    private func grip(_ isHorizontal: Bool) -> some View {
+        DragGrip(isVertical: !isHorizontal, began: app.toolbarDragBegan, moved: app.toolbarDragMoved, ended: app.toolbarDragEnded)
+            .frame(width: isHorizontal ? ToolbarLayout.grip : nil, height: isHorizontal ? nil : ToolbarLayout.grip)
+            .overlay(alignment: isHorizontal ? .top : .trailing) {
+                if isHovered {
+                    let title = tr("Hide the toolbar", "Masquer la barre d'outils", "Ocultar la barra de herramientas")
+                    Button { app.toggleToolbar() } label: {
+                        Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary).frame(width: 14, height: 14)
+                            .background(.primary.opacity(0.1), in: Circle()).contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).padding(3)
+                    .help(hint(title, app.model.prefs.toolbarShortcut?.label)).accessibilityLabel(title)
+                }
+            }
     }
 }
 
@@ -109,65 +154,86 @@ struct ToolbarView: View {
 
     var body: some View {
         let layout = ToolbarLayout(preferences: prefs)
-        let stack = isHorizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        stack {
-            if prefs.toolbarReversed {
-                tail(layout)
-                ToolbarHead(app: app, isPointerMode: false)
-            } else {
-                ToolbarHead(app: app, isPointerMode: false)
-                tail(layout)
-            }
+        let across = isHorizontal ? AnyLayout(VStackLayout(alignment: .leading, spacing: ToolbarLayout.menuGap)) : AnyLayout(HStackLayout(alignment: .top, spacing: ToolbarLayout.menuGap))
+        across {
+            if model.menuOpensBefore { menu(layout) }
+            bar(layout)
+            if !model.menuOpensBefore { menu(layout) }
         }
-        .frame(width: layout.size.width, height: layout.size.height)
         .transaction { $0.animation = nil }
     }
 
-    private func tail(_ layout: ToolbarLayout) -> some View {
-        let stack = isHorizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        return stack {
-            if prefs.toolbarReversed { slider }
-            items.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !prefs.toolbarReversed { slider }
+    private var along: AnyLayout { isHorizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0)) }
+    private var row: AnyLayout { isHorizontal ? AnyLayout(HStackLayout(spacing: ToolbarLayout.spacing)) : AnyLayout(VStackLayout(spacing: ToolbarLayout.spacing)) }
+
+    private func bar(_ layout: ToolbarLayout) -> some View {
+        along {
+            if prefs.toolbarReversed {
+                slider
+                items
+                ToolbarHead(app: app)
+            } else {
+                ToolbarHead(app: app)
+                items
+                slider
+            }
         }
-        .frame(width: isHorizontal ? layout.tailLength : ToolbarLayout.thickness, height: isHorizontal ? ToolbarLayout.thickness : layout.tailLength)
+        .frame(width: layout.size.width, height: layout.size.height)
         .toolbarSurface()
+    }
+
+    /// The tools of a group, the colors or the sizes, next to the button that opened them.
+    @ViewBuilder private func menu(_ layout: ToolbarLayout) -> some View {
+        if let open = model.openMenu, let index = prefs.toolbarItems.firstIndex(of: open.item) {
+            let offset = layout.menuOffset(index: index, count: open.count, separatorsBefore: open.item == .color || open.item == .width ? 1 : 0)
+            let length = ToolbarLayout.menuLength(open.count)
+            row {
+                switch model.slide {
+                case .main: EmptyView()
+                case .brushes: group(prefs.visibleBrushes)
+                case .shapes: group(prefs.visibleShapes)
+                case .colors:
+                    ForEach(0..<Palette.count, id: \.self) { i in
+                        item(Names.color(i), letter: nil, number: i + 1, isActive: false) { app.pick(color: i) } label: {
+                            Swatch(index: i, palette: model.palette).overlay { if prefs.colorIndex == i { Circle().strokeBorder(Color.accentColor, lineWidth: 2.5).frame(width: 29, height: 29) } }
+                        }
+                    }
+                case .widths:
+                    ForEach(WidthSpec.all.indices, id: \.self) { i in
+                        item(Names.widths[i], letter: nil, number: i + 1, isActive: prefs.widthIndex == i) { app.pick(width: i) } label: { WidthIcon(index: i) }
+                    }
+                }
+            }
+            .frame(width: isHorizontal ? length : ToolbarLayout.thickness, height: isHorizontal ? ToolbarLayout.thickness : length)
+            .toolbarSurface()
+            .padding(isHorizontal ? .leading : .top, offset)
+        }
     }
 
     private var slider: some View {
         let opens = prefs.toolbarCollapsed != prefs.toolbarReversed
+        let title = prefs.toolbarCollapsed ? tr("Expand", "Déplier", "Desplegar") : tr("Collapse", "Replier", "Plegar")
         return Button { app.toggleCollapsed() } label: {
             Image(systemName: isHorizontal ? (opens ? "chevron.right" : "chevron.left") : (opens ? "chevron.down" : "chevron.up"))
-                .font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                 .frame(width: isHorizontal ? ToolbarLayout.slider : nil, height: isHorizontal ? nil : ToolbarLayout.slider)
                 .frame(maxWidth: isHorizontal ? nil : .infinity, maxHeight: isHorizontal ? .infinity : nil)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(prefs.toolbarCollapsed ? tr("Expand", "Déplier", "Desplegar") : tr("Collapse", "Replier", "Plegar"))
+        .help(title).accessibilityLabel(title)
     }
 
-    @ViewBuilder private var items: some View {
-        let stack = isHorizontal ? AnyLayout(HStackLayout(spacing: ToolbarLayout.spacing)) : AnyLayout(VStackLayout(spacing: ToolbarLayout.spacing))
-        stack {
+    private var items: some View {
+        row {
             if prefs.toolbarCollapsed {
                 Button { app.toggleCollapsed() } label: { icon(prefs.tool) }.buttonStyle(ItemStyle(isActive: true)).help(prefs.tool.title)
             } else {
-                switch model.slide {
-                case .main: main
-                case .brushes: group(prefs.visibleBrushes)
-                case .shapes: group(prefs.visibleShapes)
-                case .colors:
-                    ForEach(0..<Palette.count, id: \.self) { i in
-                        item(Names.color(i), letter: nil, number: i + 1, isActive: prefs.colorIndex == i) { app.pick(color: i) } label: { Swatch(index: i, palette: model.palette) }
-                    }
-                case .widths:
-                    ForEach(WidthSpec.all.indices, id: \.self) { i in
-                        item(Names.widths[i], letter: nil, number: i + 1, isActive: prefs.widthIndex == i) { app.pick(width: i) } label: { WidthDot(index: i) }
-                    }
-                }
+                main
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: isHorizontal ? (prefs.toolbarReversed ? .trailing : .leading) : (prefs.toolbarReversed ? .bottom : .top)) { separator }
     }
 
     @ViewBuilder private var main: some View {
@@ -181,20 +247,22 @@ struct ToolbarView: View {
                 toolItem(tool, number: model.number(of: entry), hasMore: false, isActive: prefs.tool == tool) { app.pick(tool: tool) }
             case .color:
                 separator
-                item(tr("Color", "Couleur", "Color"), letter: nil, number: model.number(of: entry), isActive: false) { model.slide = .colors } label: { Swatch(index: prefs.colorIndex, palette: model.palette) }
+                item(tr("Color", "Couleur", "Color"), letter: nil, number: model.number(of: entry), isActive: false, isOpen: model.slide == .colors) { app.toggle(.colors) } label: { Swatch(index: prefs.colorIndex, palette: model.palette) }
                     .disabled(!prefs.tool.usesColor)
             case .width:
-                item(tr("Size", "Épaisseur", "Grosor"), letter: nil, number: model.number(of: entry), isActive: false) { model.slide = .widths } label: { WidthDot(index: prefs.widthIndex) }
+                item(tr("Size", "Épaisseur", "Grosor"), letter: nil, number: model.number(of: entry), isActive: false, isOpen: model.slide == .widths) { app.toggle(.widths) } label: { WidthIcon(index: prefs.widthIndex) }
             }
         }
+        separator
+        item(tr("Undo", "Annuler", "Deshacer"), letter: "⌘Z", number: nil, isActive: false) { app.perform(.undo) } label: { Image(systemName: "arrow.uturn.backward").font(.system(size: 15, weight: .medium)) }
+            .disabled(!model.canUndo)
         if prefs.showsClearButton {
-            separator
-            item(tr("Clear", "Tout effacer", "Borrar todo"), letter: prefs.clearShortcut?.label, number: nil, isActive: false) { app.clear() } label: { Image(systemName: "trash").font(.system(size: 15)) }
+            item(tr("Clear", "Tout effacer", "Borrar todo"), letter: prefs.clearShortcut?.label, number: nil, isActive: false) { app.clear() } label: { Image(systemName: "trash").font(.system(size: 15, weight: .medium)) }
         }
     }
 
     private var separator: some View {
-        Rectangle().fill(.primary.opacity(0.18)).frame(width: isHorizontal ? 1 : 24, height: isHorizontal ? 24 : 1)
+        Rectangle().fill(.primary.opacity(0.14)).frame(width: isHorizontal ? 1 : 22, height: isHorizontal ? 22 : 1)
     }
 
     private func group(_ tools: [Tool]) -> some View {
@@ -203,21 +271,28 @@ struct ToolbarView: View {
         }
     }
 
-    private func icon(_ tool: Tool) -> some View { Image(systemName: tool.symbol).font(.system(size: 16, weight: .medium)) }
+    @ViewBuilder private func icon(_ tool: Tool) -> some View {
+        switch tool {
+        case .laser: LaserIcon()
+        case .pen: PenIcon()
+        case .text: Text(verbatim: "T").font(.system(size: 18, weight: .semibold, design: .serif))
+        default: Image(systemName: tool.symbol).symbolRenderingMode(.monochrome).font(.system(size: 16, weight: .semibold))
+        }
+    }
 
     private func toolItem(_ tool: Tool, number: Int?, hasMore: Bool, isActive: Bool, action: @escaping () -> Void) -> some View {
         item(tool.title, letter: tool.letter, number: number, isActive: isActive, action: action) { icon(tool) }
             .overlay(alignment: .bottomTrailing) {
                 if hasMore {
-                    Image(systemName: "arrowtriangle.down.fill").font(.system(size: 5)).rotationEffect(.degrees(-45))
-                        .foregroundStyle(isActive ? .white : .secondary).padding(3).allowsHitTesting(false)
+                    Path { $0.move(to: CGPoint(x: 5, y: 0)); $0.addLine(to: CGPoint(x: 5, y: 5)); $0.addLine(to: CGPoint(x: 0, y: 5)) }
+                        .fill(isActive ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary)).frame(width: 5, height: 5).padding(4).allowsHitTesting(false)
                 }
             }
     }
 
-    private func item(_ title: String, letter: String?, number: Int?, isActive: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+    private func item(_ title: String, letter: String?, number: Int?, isActive: Bool, isOpen: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
         Button(action: action) { label() }
-            .buttonStyle(ItemStyle(isActive: isActive))
+            .buttonStyle(ItemStyle(isActive: isActive, isOpen: isOpen))
             .help(hint(title, letter, number.map(String.init)))
             .accessibilityLabel(title)
             .accessibilityAddTraits(isActive ? .isSelected : [])
@@ -243,7 +318,7 @@ struct FigureBar: View {
             VStack(spacing: 4) {
                 HStack(spacing: 4) {
                     toggle(.color, tr("Color", "Couleur", "Color")) { Swatch(index: figure.colorIndex, palette: app.model.palette) }
-                    toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthDot(index: figure.widthIndex) }
+                    toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthIcon(index: figure.widthIndex) }
                     if figure.kind.hasDash { toggle(.dash, tr("Line style", "Style de trait", "Estilo de línea")) { DashIcon(dash: figure.dash) } }
                     if figure.kind.hasEdge { toggle(.edge, tr("Corners", "Coins", "Esquinas")) { EdgeIcon(edge: figure.edge) } }
                     if figure.kind == .stamp { toggle(.mark, tr("Mark", "Symbole", "Símbolo")) { MarkIcon(mark: figure.stampMark) } }
@@ -267,7 +342,7 @@ struct FigureBar: View {
         case .color:
             ForEach(0..<Palette.count, id: \.self) { i in choice(Names.color(i), figure.colorIndex == i) { app.engine.setSelectedColor(i) } label: { Swatch(index: i, palette: app.model.palette) } }
         case .width:
-            ForEach(WidthSpec.all.indices, id: \.self) { i in choice(Names.widths[i], figure.widthIndex == i) { app.engine.setSelectedWidth(i) } label: { WidthDot(index: i) } }
+            ForEach(WidthSpec.all.indices, id: \.self) { i in choice(Names.widths[i], figure.widthIndex == i) { app.engine.setSelectedWidth(i) } label: { WidthIcon(index: i) } }
         case .dash:
             ForEach(Dash.allCases, id: \.self) { d in choice([tr("Solid", "Continu", "Continua"), tr("Dashed", "Tirets", "Discontinua"), tr("Dotted", "Pointillés", "Punteada")][d.rawValue], figure.dash == d) { app.engine.setSelectedDash(d) } label: { DashIcon(dash: d) } }
         case .edge:

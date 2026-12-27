@@ -64,7 +64,7 @@ struct PreferencesTests {
                         #expect(area.contains(layout.frame(headAt: layout.fit(origin, in: area))))
                     }
                     let tiny = CGRect(x: 0, y: 0, width: 120, height: 100)
-                    #expect(tiny.contains(CGRect(origin: layout.fit(pt(900, 900), in: tiny), size: ToolbarLayout.head)))
+                    #expect(tiny.contains(CGRect(origin: layout.fit(pt(900, 900), in: tiny), size: layout.head)))
                 }
             }
         }
@@ -72,7 +72,26 @@ struct PreferencesTests {
         #expect(layout.shouldReverse(headAt: pt(1300, 100), in: area) && !layout.shouldReverse(headAt: pt(20, 100), in: area))
         layout.isReversed = true
         #expect(layout.shouldReverse(headAt: pt(700, 100), in: area))
-        #expect(ToolbarLayout.snap(pt(12, 40), in: area) == pt(10, 40))
+        #expect(layout.snap(pt(12, 40), in: area) == pt(10, 40))
+    }
+    @Test func toolbarMenusStayAlongTheBar() {
+        for orientation in ToolbarOrientation.allCases {
+            for reversed in [false, true] {
+                var p = Preferences()
+                (p.toolbarOrientation, p.toolbarReversed) = (orientation, reversed)
+                for tools in [[], Tool.brushes, [.text], [.laser]] as [[Tool]] {
+                    _ = p.setVisible(false, tools: tools)
+                    let layout = ToolbarLayout(preferences: p), length = max(layout.size.width, layout.size.height)
+                    for (index, count) in [(0, 3), (1, 7), (p.toolbarItems.count - 2, Palette.count), (p.toolbarItems.count - 1, 5)] {
+                        let offset = layout.menuOffset(index: index, count: count, separatorsBefore: 1)
+                        #expect(offset >= 0 && offset + ToolbarLayout.menuLength(count) <= length)
+                    }
+                }
+            }
+        }
+        let layout = ToolbarLayout(preferences: Preferences()), area = CGRect(x: 0, y: 30, width: 1440, height: 800)
+        #expect(!layout.menuOpensBefore(CGRect(x: 10, y: 40, width: 400, height: 48), in: area))
+        #expect(layout.menuOpensBefore(CGRect(x: 10, y: 772, width: 400, height: 48), in: area))
     }
 
     @Test func boardStaysOnScreen() {

@@ -22,7 +22,7 @@ if [[ -n "${VERSION:-}" ]]; then
   plutil -replace CFBundleShortVersionString -string "$VERSION" "$app/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "${BUILD_NUMBER:-1}" "$app/Contents/Info.plist"
 fi
-cp -R "$resources/AppIcon.icns" "$resources/Excalifont-Regular.woff2" "$resources/trayIconTemplate@2x.png" \
+cp -R "$resources/AppIcon.icns" "$resources/Logo.pdf" "$resources/Excalifont-Regular.woff2" "$resources/trayIconTemplate@2x.png" \
   "$resources/en.lproj" "$resources/fr.lproj" "$resources/es.lproj" "$app/Contents/Resources/"
 cp LICENSE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 

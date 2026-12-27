@@ -1,13 +1,17 @@
 import CoreGraphics
 
-/// Size and placement of the toolbar: a square button (the head) and a bar of tools (the tail).
+/// Size and placement of the toolbar: a head (grip and mode switch), then a tail (tools).
 public struct ToolbarLayout: Equatable, Sendable {
-    public static let head = CGSize(width: 80, height: 72)
-    public static let thickness: CGFloat = 44
+    public static let thickness: CGFloat = 48
     public static let margin: CGFloat = 10
-    public static let item: CGFloat = 32
-    public static let spacing: CGFloat = 5
-    public static let slider: CGFloat = 18
+    public static let item: CGFloat = 34
+    public static let spacing: CGFloat = 4
+    public static let padding: CGFloat = 7
+    public static let grip: CGFloat = 20
+    public static let slider: CGFloat = 20
+    /// Between the bar and the menu of a group.
+    public static let menuGap: CGFloat = 8
+    private static let headLength = grip + item + padding
     private static let snapDistance: CGFloat = 15
 
     public var orientation: ToolbarOrientation
@@ -17,23 +21,39 @@ public struct ToolbarLayout: Equatable, Sendable {
     public init(preferences p: Preferences) {
         orientation = p.toolbarOrientation
         isReversed = p.toolbarReversed
-        tailLength = p.toolbarCollapsed ? Self.collapsedLength + Self.slider : Self.fullLength(p) + Self.slider
+        tailLength = (p.toolbarCollapsed ? Self.item + Self.padding * 2 : Self.fullLength(p)) + Self.slider
     }
 
-    public static let collapsedLength: CGFloat = item + spacing * 4
-
+    /// Tools, color and size, then undo and clear, with a separator before each of the last two groups.
     public static func fullLength(_ p: Preferences) -> CGFloat {
-        let clear: CGFloat = p.showsClearButton ? 1 : 0
-        let items = CGFloat(p.toolbarItems.count) + clear
-        let separators = 1 + clear
-        let current = items * item + separators + (items + separators - 1) * spacing + spacing * 4
-        let colors = CGFloat(Palette.count)
-        return max(current, colors * item + (colors - 1) * spacing + spacing * 4)
+        let items = CGFloat(p.toolbarItems.count) + (p.showsClearButton ? 2 : 1), separators: CGFloat = 2
+        return items * item + separators + (items + separators - 1) * spacing + padding * 2
     }
+
+    public static func head(_ orientation: ToolbarOrientation) -> CGSize {
+        orientation == .horizontal ? CGSize(width: headLength, height: thickness) : CGSize(width: thickness, height: headLength)
+    }
+    public var head: CGSize { Self.head(orientation) }
 
     public var size: CGSize {
-        orientation == .horizontal ? CGSize(width: Self.head.width + tailLength, height: Self.head.height)
-            : CGSize(width: Self.head.width, height: Self.head.height + tailLength)
+        orientation == .horizontal ? CGSize(width: head.width + tailLength, height: head.height)
+            : CGSize(width: head.width, height: head.height + tailLength)
+    }
+
+    /// Where the menu of the item at `index` starts along the bar: centered on the item, without passing the ends.
+    public func menuOffset(index: Int, count: Int, separatorsBefore: Int) -> CGFloat {
+        let start = (isReversed ? Self.slider : Self.headLength) + Self.padding
+        let center = start + CGFloat(index) * (Self.item + Self.spacing) + CGFloat(separatorsBefore) * (1 + Self.spacing) + Self.item / 2
+        let length = Self.menuLength(count)
+        return (center - length / 2).clamped(0, max(0, Self.headLength + tailLength - length)).rounded()
+    }
+
+    public static func menuLength(_ count: Int) -> CGFloat { CGFloat(count) * item + CGFloat(count - 1) * spacing + padding * 2 }
+
+    /// The menu opens below the bar, or on its right when the bar is vertical, unless the screen ends there.
+    public func menuOpensBefore(_ bar: CGRect, in area: CGRect) -> Bool {
+        let room = Self.menuGap + Self.thickness
+        return orientation == .horizontal ? bar.maxY + room > area.maxY : bar.maxX + room > area.maxX
     }
 
     /// The whole toolbar when its head is at `origin`.
@@ -52,22 +72,22 @@ public struct ToolbarLayout: Equatable, Sendable {
         }
         let horizontal = orientation == .horizontal
         return CGPoint(
-            x: fit(origin.x, area.minX, area.maxX, Self.head.width, horizontal ? tailLength : 0).rounded(),
-            y: fit(origin.y, area.minY, area.maxY, Self.head.height, horizontal ? 0 : tailLength).rounded()
+            x: fit(origin.x, area.minX, area.maxX, head.width, horizontal ? tailLength : 0).rounded(),
+            y: fit(origin.y, area.minY, area.maxY, head.height, horizontal ? 0 : tailLength).rounded()
         )
     }
 
     /// Sticks the head to a nearby screen edge while it is dragged.
-    public static func snap(_ origin: CGPoint, in area: CGRect) -> CGPoint {
+    public func snap(_ origin: CGPoint, in area: CGRect) -> CGPoint {
         func snap(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
             let high = max(low, high)
-            if v < low + snapDistance { return low }
-            if v > high - snapDistance { return high }
+            if v < low + Self.snapDistance { return low }
+            if v > high - Self.snapDistance { return high }
             return v.rounded()
         }
         return CGPoint(
-            x: snap(origin.x, area.minX + margin, area.maxX - margin - head.width),
-            y: snap(origin.y, area.minY + margin, area.maxY - margin - head.height)
+            x: snap(origin.x, area.minX + Self.margin, area.maxX - Self.margin - head.width),
+            y: snap(origin.y, area.minY + Self.margin, area.maxY - Self.margin - head.height)
         )
     }
 
@@ -75,7 +95,7 @@ public struct ToolbarLayout: Equatable, Sendable {
     public func shouldReverse(headAt origin: CGPoint, in area: CGRect) -> Bool {
         let horizontal = orientation == .horizontal
         let before = (horizontal ? origin.x - area.minX : origin.y - area.minY) - Self.margin
-        let after = (horizontal ? area.maxX - origin.x - Self.head.width : area.maxY - origin.y - Self.head.height) - Self.margin
+        let after = (horizontal ? area.maxX - origin.x - head.width : area.maxY - origin.y - head.height) - Self.margin
         if before < tailLength { return false }
         if after < tailLength { return true }
         return isReversed

@@ -29,7 +29,7 @@ final class AppController: NSObject, CanvasDelegate {
     private let border = DecorationView()
     private let board = BoardView(frame: .zero)
     private let boardFrame = BoardFrameView()
-    private var toolbarHost: ControlHost!
+    private(set) var toolbarHost: ControlHost!
     private var figureBarHost: ControlHost!
     private var boardPanelHost: ControlHost!
     private var pointerPanel: PointerPanel!
@@ -95,6 +95,7 @@ final class AppController: NSObject, CanvasDelegate {
         canvas.figures.paint = { [weak self] in self?.paintFigures($0, $1) }
         canvas.overlay.paint = { [weak self] in self?.paintOverlay($0, $1) }
 
+        model.onSlideChanged = { [weak self] in self?.layoutControls() }
         model.onPreferencesChanged = { [weak self] in self?.preferencesChanged(from: $0) }
         hotKey = HotKey { [weak self] in self?.toggleDrawing() }
         registerHotKey()
@@ -287,13 +288,29 @@ final class AppController: NSObject, CanvasDelegate {
         let layout = ToolbarLayout(preferences: p)
         let origin = layout.fit(CGPoint(x: p.toolbarX, y: p.toolbarY), in: usableArea)
         toolbarHost.isHidden = !isDrawing || !p.showsToolbar || isFollowingZoom || isCapturing
-        toolbarHost.frame = layout.frame(headAt: origin)
+        let bar = layout.frame(headAt: origin)
+        toolbarHost.frame = bar
+        toolbarHost.solidAreas = nil
+        if let menu = model.openMenu, let index = p.toolbarItems.firstIndex(of: menu.item) {
+            let isBefore = layout.menuOpensBefore(bar, in: usableArea), isHorizontal = p.toolbarOrientation == .horizontal
+            model.menuOpensBefore = isBefore
+            let across = ToolbarLayout.menuGap + ToolbarLayout.thickness, length = ToolbarLayout.menuLength(menu.count)
+            let offset = layout.menuOffset(index: index, count: menu.count, separatorsBefore: menu.item == .color || menu.item == .width ? 1 : 0)
+            var frame = CGRect(x: bar.minX + offset, y: isBefore ? bar.minY - across : bar.maxY + ToolbarLayout.menuGap, width: length, height: ToolbarLayout.thickness)
+            if !isHorizontal { frame = CGRect(x: isBefore ? bar.minX - across : bar.maxX + ToolbarLayout.menuGap, y: bar.minY + offset, width: ToolbarLayout.thickness, height: length) }
+            let whole = bar.union(frame)
+            toolbarHost.frame = whole
+            // What is between the bar and its menu belongs to the canvas.
+            toolbarHost.solidAreas = [bar, frame].map { $0.offsetBy(dx: -whole.minX, dy: -whole.minY) }
+        }
         border.isHidden = !isDrawing || !p.showsBorder || isFollowingZoom || isCapturing
         zoomView.isHidden = zoom != .following && zoom != .drawing
 
         if !isDrawing, p.alwaysOn, !p.hidesPointerButton, !isCapturing {
-            let o = CGPoint(x: screen.frame.minX + origin.x, y: screen.frame.maxY - origin.y - ToolbarLayout.head.height)
-            pointerPanel.show(at: CGRect(origin: o, size: ToolbarLayout.head))
+            // At the outer end of the toolbar, where the grip is.
+            let size = PointerPanel.size
+            let x = origin.x + (layout.isReversed ? layout.head.width - size.width : 0), y = origin.y + (layout.isReversed ? layout.head.height - size.height : 0)
+            pointerPanel.show(at: CGPoint(x: screen.frame.minX + x, y: screen.frame.maxY - y - size.height))
         } else {
             pointerPanel.hide()
         }
@@ -337,6 +354,7 @@ final class AppController: NSObject, CanvasDelegate {
             // SwiftUI updates on the next pass; its size is only right after that.
             DispatchQueue.main.async { [weak self] in self?.layoutFigureBar() }
         }
+        if model.canUndo != engine.canUndo { model.canUndo = engine.canUndo }
         layoutFigureBar()
         updateTicking()
         if renderer.cachedCount > engine.figures.count + 60 { renderer.trimCache(keeping: Set((engine.figures + engine.fadeFigures).map(\.id))) }
@@ -387,7 +405,7 @@ final class AppController: NSObject, CanvasDelegate {
     // MARK: Pointer
 
     private func isOverControls(_ p: CGPoint) -> Bool {
-        [toolbarHost, figureBarHost, boardPanelHost, boardFrame].contains { !$0.isHidden && $0.frame.contains(p) }
+        (!toolbarHost.isHidden && toolbarHost.covers(p)) || [figureBarHost, boardPanelHost, boardFrame].contains { !$0.isHidden && $0.frame.contains(p) }
     }
 
     func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, time: TimeInterval) {
@@ -673,11 +691,13 @@ final class AppController: NSObject, CanvasDelegate {
         let p = model.prefs
         let tools = brushes ? p.visibleBrushes : p.visibleShapes
         if tools.contains(p.tool), tools.count > 1 {
-            model.slide = brushes ? .brushes : .shapes
+            toggle(brushes ? .brushes : .shapes)
         } else if let tool = brushes ? p.shownBrush : p.shownShape {
             pick(tool: tool)
         }
     }
+
+    func toggle(_ slide: Slide) { model.slide = model.slide == slide ? .main : slide }
 
     func pick(color: Int) { model.slide = .main; model.prefs.colorIndex = color }
     func pick(width: Int) { model.slide = .main; model.prefs.widthIndex = width }
@@ -727,7 +747,7 @@ final class AppController: NSObject, CanvasDelegate {
 
     func toolbarDragMoved(_ mouse: CGPoint) {
         guard let toolbarDrag else { return }
-        let origin = ToolbarLayout.snap(CGPoint(x: toolbarDrag.origin.x + mouse.x - toolbarDrag.mouse.x, y: toolbarDrag.origin.y - mouse.y + toolbarDrag.mouse.y), in: usableArea)
+        let origin = ToolbarLayout(preferences: model.prefs).snap(CGPoint(x: toolbarDrag.origin.x + mouse.x - toolbarDrag.mouse.x, y: toolbarDrag.origin.y - mouse.y + toolbarDrag.mouse.y), in: usableArea)
         var p = model.prefs
         (p.toolbarX, p.toolbarY) = (origin.x, origin.y)
         p.toolbarReversed = ToolbarLayout(preferences: p).shouldReverse(headAt: origin, in: usableArea)
