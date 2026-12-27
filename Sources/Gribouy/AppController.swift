@@ -32,6 +32,7 @@ final class AppController: NSObject, CanvasDelegate {
     private(set) var toolbarHost: ControlHost!
     private var figureBarHost: ControlHost!
     private var boardPanelHost: ControlHost!
+    private(set) var welcomeHost: ControlHost!
     private var pointerPanel: PointerPanel!
     private let toast = ToastPanel()
     private(set) var editor: TextEditor?
@@ -71,6 +72,8 @@ final class AppController: NSObject, CanvasDelegate {
         toolbarHost = ControlHost(ToolbarView(app: self))
         figureBarHost = ControlHost(FigureBar(app: self))
         boardPanelHost = ControlHost(BoardPanel(app: self))
+        welcomeHost = ControlHost(WelcomeView(app: self))
+        welcomeHost.isHidden = true
         pointerPanel = PointerPanel(app: self)
         canvas.delegate = self
 
@@ -81,7 +84,7 @@ final class AppController: NSObject, CanvasDelegate {
         border.layer?.borderColor = CGColor(srgbRed: 0.698, green: 0.949, blue: 0.733, alpha: 1)
         for view in [zoomView, border, canvas] { view.autoresizingMask = [.width, .height] }
         // The figure bar and the toolbar come last so that they are always reachable.
-        for view in [zoomView, board, canvas, border, boardFrame, boardPanelHost, figureBarHost, toolbarHost] as [NSView] { root.addSubview(view) }
+        for view in [zoomView, board, canvas, border, boardFrame, boardPanelHost, figureBarHost, toolbarHost, welcomeHost] as [NSView] { root.addSubview(view) }
         panel.contentView = root
         zoomView.isHidden = true
         boardFrame.isHidden = true
@@ -117,6 +120,21 @@ final class AppController: NSObject, CanvasDelegate {
         center.addObserver(self, selector: #selector(panelLostKeyboard), name: NSWindow.didResignKeyNotification, object: panel)
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(keyboardLayoutChanged),
                                                             name: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, suspensionBehavior: .deliverImmediately)
+    }
+
+    /// The first thing on screen when the app opens.
+    func begin() {
+        model.isWelcomeOpen = model.isFirstLaunch
+        if model.prefs.startsHidden { updatePointerMode() } else { setDrawing(true) }
+    }
+
+    func closeWelcome() {
+        guard model.isWelcomeOpen else { return }
+        model.isWelcomeOpen = false
+        // The settings now exist: the next launch is not the first one.
+        model.save()
+        layoutControls()
+        updateCursor()
     }
 
     func quit() { NSApp.terminate(nil) }
@@ -237,6 +255,7 @@ final class AppController: NSObject, CanvasDelegate {
             showCursorIcon()
             pointerIsAtMouse()
         } else {
+            closeWelcome()
             finishGesture()
             exitZoom()
             setBoardResizing(false)
@@ -353,6 +372,11 @@ final class AppController: NSObject, CanvasDelegate {
             // What is between the bar and its menu belongs to the canvas.
             toolbarHost.solidAreas = [bar, frame].map { $0.offsetBy(dx: -whole.minX, dy: -whole.minY) }
         }
+        welcomeHost.isHidden = !isDrawing || !model.isWelcomeOpen || zoom != .off || isCapturing
+        if !welcomeHost.isHidden {
+            let size = welcomeHost.fittingSize, area = usableArea
+            welcomeHost.frame = CGRect(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+        }
         border.isHidden = !isDrawing || !p.showsBorder || isFollowingZoom || isCapturing
         zoomView.isHidden = zoom != .following && zoom != .drawing
 
@@ -455,7 +479,7 @@ final class AppController: NSObject, CanvasDelegate {
     // MARK: Pointer
 
     private func isOverControls(_ p: CGPoint) -> Bool {
-        (!toolbarHost.isHidden && toolbarHost.covers(p)) || [figureBarHost, boardPanelHost, boardFrame].contains { !$0.isHidden && $0.frame.contains(p) }
+        (!toolbarHost.isHidden && toolbarHost.covers(p)) || [figureBarHost, boardPanelHost, boardFrame, welcomeHost].contains { !$0.isHidden && $0.frame.contains(p) }
     }
 
     func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, time: TimeInterval) {
@@ -470,6 +494,7 @@ final class AppController: NSObject, CanvasDelegate {
         case .capturing: return
         case .off, .drawing: break
         }
+        if model.isWelcomeOpen { closeWelcome(); return }
         if model.slide != .main { model.slide = .main }
         if editor != nil { commitText(); return }
         if erases, model.prefs.tool != .eraser {
@@ -605,6 +630,10 @@ final class AppController: NSObject, CanvasDelegate {
         let key = Keyboard.key(for: event), modifiers = Keyboard.modifiers(event.modifierFlags)
 
         if editor != nil { return event.type == .keyDown && handleWhileEditing(key, modifiers, event) }
+        if model.isWelcomeOpen, event.type == .keyDown {
+            closeWelcome()
+            if [Key.escape, Key.enter, Key.space].contains(key) { return true }
+        }
         if key == Key.space {
             if !event.isARepeat { engine.setFadePaused(event.type == .keyDown, time: CACurrentMediaTime()); updateTicking() }
             return true

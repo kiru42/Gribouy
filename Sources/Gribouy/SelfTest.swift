@@ -112,6 +112,39 @@ final class SelfTest {
         }
     }
 
+    /// The first launch shows the welcome card. Every way to close it, and only once.
+    private func closeWelcome() async {
+        func opened(_ name: String) { check(app.model.isWelcomeOpen && !app.welcomeHost.isHidden, "welcome: \(name)") }
+        func closed(_ name: String) { check(!app.model.isWelcomeOpen && app.welcomeHost.isHidden && app.isDrawing && app.engine.figures.isEmpty, "welcome: \(name)") }
+        func open() async { app.model.isWelcomeOpen = true; app.setDrawing(false); app.model.isWelcomeOpen = true; app.setDrawing(true); await wait(150) }
+        opened("shown on the first launch")
+        picture("0-welcome")
+        let card = app.welcomeHost.frame
+        await click(CGPoint(x: card.midX, y: card.maxY - 24 - 19))
+        closed("the button closes it")
+        await open()
+        await click(CGPoint(x: card.minX - 40, y: card.midY))
+        closed("a click next to it closes it without drawing")
+        for k in [Key.escape, Key.enter, Key.space] {
+            await open()
+            await key(k)
+            closed("\(k) closes it")
+        }
+        await open()
+        app.setDrawing(false)
+        check(!app.model.isWelcomeOpen, "welcome: leaving closes it")
+        app.setDrawing(true)
+        await wait(100)
+        closed("not shown again")
+
+        let suite = "io.github.kiru42.Gribouy.first-launch", defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let first = Model(defaults: defaults)
+        first.save()
+        check(first.isFirstLaunch && !Model(defaults: defaults).isFirstLaunch, "welcome: only before settings exist")
+        defaults.removePersistentDomain(forName: suite)
+    }
+
     /// Quits and opens the app again, for real.
     private func reopen() async {
         app.model.prefs = Preferences()
@@ -256,8 +289,12 @@ final class SelfTest {
             app.model.isBoardPanelOpen = true
             var views = (0..<4).map { ("settings-\($0)", AnyView(SettingsView(app: app, tab: $0))) }
             views.append(("board", AnyView(BoardPanel(app: app).padding())))
+            for scheme in [ColorScheme.light, .dark] {
+                views.append(("welcome-\(scheme)", AnyView(WelcomeView(app: app).padding(24).background(scheme == .dark ? Color(white: 0.25) : Color(red: 0.75, green: 0.84, blue: 0.93)).environment(\.colorScheme, scheme))))
+            }
             for (name, content) in views {
                 let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+                window.appearance = NSAppearance(named: name.hasSuffix("dark") ? .darkAqua : .aqua)
                 window.layoutIfNeeded()
                 await wait(300)
                 guard let folder, let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
@@ -340,8 +377,9 @@ final class SelfTest {
             + ["cursorarrow", "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
         for s in symbols where NSImage(systemSymbolName: s, accessibilityDescription: nil) == nil { check(false, "missing symbol \(s)") }
         let frontBefore = NSWorkspace.shared.frontmostApplication
-        app.setDrawing(true)
+        app.begin()
         await wait(400)
+        await closeWelcome()
         checkOnScreen(app.panel.isVisible && app.panel.isKeyWindow, "draw mode shows a window that has the keyboard")
         check(app.panel.frame == app.panel.screen?.frame, "the window covers the screen, menu bar included")
         // isActive is true as soon as the panel has the keyboard, so only the frontmost app tells.

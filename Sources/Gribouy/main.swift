@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if DEBUG
         if SelfTest.isRequested { SelfTest(app: app).run(); return }
         #endif
-        if app.model.prefs.startsHidden { app.updatePointerMode() } else { app.setDrawing(true) }
+        app.begin()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
