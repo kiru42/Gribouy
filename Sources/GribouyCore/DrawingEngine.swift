@@ -50,6 +50,8 @@ public final class DrawingEngine {
         case resizing(Handle, original: Figure, offset: CGPoint, before: [Figure])
         case erasing
         case laser
+        /// Frames figures, added to the ones already selected.
+        case framing(from: CGPoint, base: Set<UUID>)
     }
 
     static let undoLimit = 100
@@ -62,7 +64,9 @@ public final class DrawingEngine {
     public private(set) var eraserTrail: TimedStroke?
     public private(set) var ripples: [Ripple] = []
     public private(set) var erasing: Set<UUID> = []
-    public private(set) var selection: UUID?
+    public private(set) var selectedIDs: Set<UUID> = []
+    /// The frame being dragged to select figures.
+    public private(set) var selectionFrame: CGRect?
     public private(set) var hoveredHandle: Handle?
     public private(set) var textDraft: TextDraft?
     public private(set) var hue = CGFloat.random(in: 0..<360)
@@ -88,7 +92,7 @@ public final class DrawingEngine {
 
     private let measure: TextMeasurer
     private var interaction = Interaction.idle
-    private var clipboard: Figure?
+    private var clipboard: [Figure] = []
     private var fadeIdleSince: TimeInterval?
     private var lastTime: TimeInterval = 0
     private var isFadePaused = false
@@ -101,7 +105,13 @@ public final class DrawingEngine {
     public var figures: [Figure] { document.figures }
     public var canUndo: Bool { !document.undoStack.isEmpty }
     public var canRedo: Bool { !document.redoStack.isEmpty }
-    public var selectedFigure: Figure? { selection.flatMap { id in figures.first { $0.id == id } } }
+    public var hasSelection: Bool { !selectedIDs.isEmpty }
+    public var selectedFigures: [Figure] { hasSelection ? figures.filter { selectedIDs.contains($0.id) } : [] }
+    /// nil when several figures are selected: only one at a time can be resized or edited.
+    public var selectedFigure: Figure? { selectedIDs.count == 1 ? figures.first { selectedIDs.contains($0.id) } : nil }
+    /// Around everything selected.
+    public var selectedBounds: CGRect { selectedFigures.reduce(CGRect.null) { $0.union($1.bounds) } }
+    private var selectionArea: CGRect { selectedFigures.reduce(CGRect.null) { $0.union($1.selectionBounds) } }
     public var isBusy: Bool { if case .idle = interaction { false } else { true } }
     public var isTransforming: Bool {
         switch interaction { case .moving, .resizing: true; default: false }
@@ -148,6 +158,7 @@ public final class DrawingEngine {
         case .resizing(_, let original, _, let before): finishResize(original: original, before: before)
         case .erasing: finishErasing()
         case .laser: break
+        case .framing(let start, let base): finishFraming(from: start, base: base)
         }
         interaction = .idle
         onSelectionChanged()
@@ -165,12 +176,20 @@ public final class DrawingEngine {
 
     // MARK: Pointer
 
-    public func pointerDown(at rawPoint: CGPoint, pressure: CGFloat? = nil, time: TimeInterval) {
+    /// `adds` adds the figure to the selection, or takes it out. `frames` selects instead of drawing.
+    public func pointerDown(at rawPoint: CGPoint, pressure: CGFloat? = nil, adds: Bool = false, frames: Bool = false, time: TimeInterval) {
         guard let p = Geometry.sanitize(rawPoint) else { return }
         lastTime = time
         cancelInteraction()
         guard textDraft == nil else { return }
 
+        if frames {
+            let base = adds ? selectedIDs : []
+            select(base)
+            selectionFrame = CGRect(origin: p, size: .zero)
+            interaction = .framing(from: p, base: base)
+            return
+        }
         if let selected = selectedFigure {
             if let handle = selected.handle(at: p) {
                 if handle == .autoResize {
@@ -183,20 +202,24 @@ public final class DrawingEngine {
                 onSelectionChanged()
                 return
             }
-            if selected.isOver(p) {
-                interaction = .moving(last: p, before: figures, moved: false)
-                setHoveredHandle(nil)
-                onSelectionChanged()
-                return
-            }
-            deselect()
         }
+        if adds, hasSelection || tool.canSelect, let figure = figures.last(where: { $0.isHit(at: p) }) {
+            select(selectedIDs.symmetricDifference([figure.id]))
+            return
+        }
+        if isOverSelection(p) {
+            interaction = .moving(last: p, before: figures, moved: false)
+            setHoveredHandle(nil)
+            onSelectionChanged()
+            return
+        }
+        deselect()
 
         if tool.canSelect, let index = figures.lastIndex(where: { $0.isHit(at: p) }) {
             let before = figures
             let figure = document.figures.remove(at: index)
             document.figures.append(figure)
-            selection = figure.id
+            selectedIDs = [figure.id]
             interaction = .moving(last: p, before: before, moved: false)
             onFiguresChanged(figure.paintedBounds)
             onOverlayChanged(figure.selectionBounds)
@@ -244,13 +267,19 @@ public final class DrawingEngine {
             erase(from: last, to: p)
             onOverlayChanged(eraserTrail?.bounds ?? .null)
         case .moving(let last, let before, _):
-            guard p != last, let i = figures.firstIndex(where: { $0.id == selection }) else { return }
-            change(at: i) { $0.translate(dx: p.x - last.x, dy: p.y - last.y) }
+            guard p != last, hasSelection else { return }
+            changeSelected { $0.translate(dx: p.x - last.x, dy: p.y - last.y) }
             interaction = .moving(last: p, before: before, moved: true)
         case .resizing(let handle, let original, let offset, _):
-            guard let i = figures.firstIndex(where: { $0.id == selection }) else { return }
+            guard let i = figures.firstIndex(where: { $0.id == original.id }) else { return }
             let resized = original.resized(handle, to: CGPoint(x: p.x - offset.x, y: p.y - offset.y), lock: shift, measure: measure)
             change(at: i) { $0 = resized }
+        case .framing(let start, let base):
+            let old = selectionFrame ?? .null, frame = Geometry.boundingBox([start, p])
+            selectionFrame = frame
+            let ids = Self.isClick(frame) ? base : base.union(figures.lazy.filter { $0.isInside(frame: frame) }.map(\.id))
+            if ids != selectedIDs { select(ids) }
+            onOverlayChanged(old.union(frame).insetBy(dx: -2, dy: -2))
         case .drawing(let anchor):
             extendDraft(to: p, pressure: pressure, shift: shift, anchor: anchor)
         }
@@ -277,8 +306,8 @@ public final class DrawingEngine {
             let handle = selected.handle(at: p)
             setHoveredHandle(handle)
             if let handle { return Self.shape(for: handle, on: selected) }
-            if selected.isOver(p) { return .move }
         }
+        if isOverSelection(p) { return .move }
         if tool.canSelect, figures.contains(where: { $0.isHit(at: p) }) { return .move }
         return .crosshair
     }
@@ -463,18 +492,44 @@ public final class DrawingEngine {
         for laser in lasers { r = r.union(laser.bounds) }
         for ripple in ripples { r = r.union(Self.bounds(of: ripple)) }
         if let eraserTrail { r = r.union(eraserTrail.bounds) }
-        if let selectedFigure { r = r.union(selectedFigure.selectionBounds) }
+        r = r.union(selectionArea)
         return r
     }
 
     // MARK: Selection
 
     public func deselect() {
-        guard let figure = selectedFigure else { selection = nil; return }
-        selection = nil
+        if hasSelection { select([]) }
+    }
+
+    /// Strokes included: a click never picks them, so that one can draw over them.
+    public func selectAll() {
+        guard !isBusy, textDraft == nil else { return }
+        select(Set(figures.map(\.id)))
+    }
+
+    private func select(_ ids: Set<UUID>) {
+        let old = selectionArea
+        selectedIDs = ids
         hoveredHandle = nil
-        onOverlayChanged(figure.selectionBounds)
+        onOverlayChanged(old.union(selectionArea))
         onSelectionChanged()
+    }
+
+    /// Several figures move together from anywhere inside their common frame.
+    private func isOverSelection(_ p: CGPoint) -> Bool {
+        guard selectedIDs.count > 1 else { return selectedFigure?.isOver(p) == true }
+        return selectedBounds.insetBy(dx: -Constants.selectionMargin, dy: -Constants.selectionMargin).contains(p)
+    }
+
+    private static func isClick(_ frame: CGRect) -> Bool { max(frame.width, frame.height) < Constants.minFigureLength }
+
+    private func finishFraming(from p: CGPoint, base: Set<UUID>) {
+        guard let frame = selectionFrame else { return }
+        selectionFrame = nil
+        onOverlayChanged(frame.insetBy(dx: -2, dy: -2))
+        // Without a frame it is a click, which picks anything, strokes included.
+        if Self.isClick(frame) { select(base.symmetricDifference(figures.last { $0.isOver(p) }.map { [$0.id] } ?? [])) }
     }
 
     private func setHoveredHandle(_ handle: Handle?) {
@@ -497,9 +552,12 @@ public final class DrawingEngine {
     public func setSelectedEdge(_ edge: Edge) { updateSelected { $0.edge = edge } }
     public func setSelectedFill(_ fill: Fill) { updateSelected { $0.fill = fill } }
     public func setSelectedStampMark(_ mark: StampMark) { 
-        let number = nextStampNumber
+        var number = nextStampNumber
         updateSelected {
-            if mark == .number, $0.stampMark != .number { $0.stampNumber = number }
+            if mark == .number, $0.stampMark != .number {
+                $0.stampNumber = min(number, Figure.maxStampNumber)
+                number += 1
+            }
             $0.stampMark = mark
         }
     }
@@ -516,43 +574,52 @@ public final class DrawingEngine {
     public func nudgeSelected(dx: CGFloat, dy: CGFloat) { updateSelected { $0.translate(dx: dx, dy: dy) } }
 
     public func deleteSelected() {
-        guard !isBusy, let id = selection else { return }
+        guard !isBusy, hasSelection else { return }
+        let ids = selectedIDs
         deselect()
-        commit(figures.filter { $0.id != id })
+        commit(figures.filter { !ids.contains($0.id) })
     }
 
-    public func copySelected() { if let selectedFigure { clipboard = selectedFigure } }
+    public func copySelected() { if hasSelection { clipboard = selectedFigures } }
 
     public func paste(at p: CGPoint) {
-        guard !isBusy, let p = Geometry.sanitize(p), var figure = clipboard else { return }
-        let b = figure.bounds
-        figure.translate(dx: p.x - b.midX, dy: p.y - b.midY)
-        insert(figure)
+        guard !isBusy, let p = Geometry.sanitize(p), !clipboard.isEmpty else { return }
+        let b = clipboard.reduce(CGRect.null) { $0.union($1.bounds) }
+        insert(clipboard, dx: p.x - b.midX, dy: p.y - b.midY)
     }
 
     public func duplicateSelected() {
-        guard !isBusy, var figure = selectedFigure else { return }
-        figure.translate(dx: 10, dy: 10)
-        insert(figure)
+        guard !isBusy, hasSelection else { return }
+        insert(selectedFigures, dx: 10, dy: 10)
     }
 
-    private func insert(_ figure: Figure) {
-        var figure = figure
-        figure.id = UUID()
-        if figure.stampMark == .number { figure.stampNumber = nextStampNumber }
+    private func insert(_ originals: [Figure], dx: CGFloat, dy: CGFloat) {
+        var number = nextStampNumber
+        let copies = originals.map { original in
+            var figure = original
+            figure.id = UUID()
+            figure.translate(dx: dx, dy: dy)
+            if figure.stampMark == .number {
+                figure.stampNumber = min(number, Figure.maxStampNumber)
+                number += 1
+            }
+            return figure
+        }
         deselect()
-        commit(figures + [figure])
-        selection = figure.id
-        onOverlayChanged(figure.selectionBounds)
-        onSelectionChanged()
+        commit(figures + copies)
+        select(Set(copies.map(\.id)))
     }
 
     private func updateSelected(_ body: (inout Figure) -> Void) {
-        guard !isBusy, let i = figures.firstIndex(where: { $0.id == selection }) else { return }
+        guard !isBusy, hasSelection else { return }
         let before = figures
-        change(at: i, body)
+        changeSelected(body)
         if figures != before { record(before) }
         onSelectionChanged()
+    }
+
+    private func changeSelected(_ body: (inout Figure) -> Void) {
+        for i in figures.indices where selectedIDs.contains(figures[i].id) { change(at: i, body) }
     }
 
     private func change(at i: Int, _ body: (inout Figure) -> Void) {

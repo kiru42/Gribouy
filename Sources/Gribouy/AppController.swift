@@ -428,19 +428,19 @@ final class AppController: NSObject, CanvasDelegate {
     }
 
     func layoutFigureBar() {
-        guard isDrawing, !isCapturing, editor == nil, let figure = model.selection else {
+        guard isDrawing, !isCapturing, editor == nil, !model.selection.isEmpty else {
             figureBarHost?.isHidden = true
             return
         }
         figureBarHost.isHidden = false
         // The submenu appears under the bar: keep room for it so that the bar never moves.
         let size = CGSize(width: figureBarHost.fittingSize.width, height: 84)
-        figureBarHost.frame = CGRect(origin: FigureBarLayout.origin(for: figure.bounds, bar: size, in: usableArea), size: size)
+        figureBarHost.frame = CGRect(origin: FigureBarLayout.origin(for: engine.selectedBounds, bar: size, in: usableArea), size: size)
     }
 
     /// Call after every change made to the engine.
     func engineChanged() {
-        let selection = engine.isBusy ? nil : engine.selectedFigure
+        let selection = engine.isBusy ? [] : engine.selectedFigures
         if model.selection != selection {
             model.selection = selection
             // SwiftUI updates on the next pass; its size is only right after that.
@@ -469,7 +469,10 @@ final class AppController: NSObject, CanvasDelegate {
         if let trail = engine.eraserTrail { renderer.draw(eraserTrail: trail, in: ctx) }
         for laser in engine.lasers where laser.bounds.intersects(dirty) { renderer.draw(laser: laser, in: ctx) }
         for ripple in engine.ripples { renderer.draw(ripple: ripple, at: CACurrentMediaTime(), in: ctx) }
-        if isDrawing, !isCapturing, let figure = engine.selectedFigure {
+        guard isDrawing, !isCapturing else { return }
+        if let frame = engine.selectionFrame { renderer.draw(selectionFrame: frame, in: ctx) }
+        if engine.selectedIDs.count > 1 { renderer.drawSelection(of: engine.selectedFigures, in: ctx) }
+        if let figure = engine.selectedFigure {
             renderer.drawSelection(of: figure, hovered: engine.hoveredHandle, showsHandles: !engine.isTransforming, in: ctx)
         }
     }
@@ -500,8 +503,9 @@ final class AppController: NSObject, CanvasDelegate {
         (!toolbarHost.isHidden && toolbarHost.covers(p)) || [figureBarHost, boardPanelHost, boardFrame, welcomeHost].contains { !$0.isHidden && $0.frame.contains(p) }
     }
 
-    func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, time: TimeInterval) {
+    func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, flags: NSEvent.ModifierFlags, time: TimeInterval) {
         guard isDrawing else { return }
+        hideHints()
         if !panel.isKeyWindow { panel.makeKey() }
         switch zoom {
         case .following:
@@ -519,7 +523,7 @@ final class AppController: NSObject, CanvasDelegate {
             toolBeforeErasing = model.prefs.tool
             engine.select(tool: .eraser)
         }
-        engine.pointerDown(at: p, pressure: pressure, time: time)
+        engine.pointerDown(at: p, pressure: pressure, adds: flags.contains(.shift), frames: flags.contains(.command) && !erases, time: time)
         if engine.textDraft != nil { beginEditing() }
         engineChanged()
         if engine.isTransforming { NSCursor.closedHand.set() }
@@ -564,7 +568,7 @@ final class AppController: NSObject, CanvasDelegate {
         }
         if editor != nil { commitText(); return }
         if model.slide != .main { model.slide = .main; return }
-        if engine.selection != nil { engine.deselect(); return }
+        if engine.hasSelection { engine.deselect(); return }
         setDrawing(false)
     }
 
@@ -723,6 +727,7 @@ final class AppController: NSObject, CanvasDelegate {
         case .paste: engine.paste(at: mouseInCanvas)
         case .duplicate: engine.duplicateSelected()
         case .delete: engine.deleteSelected()
+        case .selectAll: engine.selectAll()
         case .editText: editSelectedText()
         case .escape: escape()
         case .nudge(let dx, let dy): engine.nudgeSelected(dx: CGFloat(dx), dy: CGFloat(dy))
@@ -740,7 +745,7 @@ final class AppController: NSObject, CanvasDelegate {
 
     private func escape() {
         if model.isBoardResizing { setBoardResizing(false); return }
-        if engine.selection != nil { engine.deselect(); return }
+        if engine.hasSelection { engine.deselect(); return }
         if model.isBoardPanelOpen { model.isBoardPanelOpen = false; return }
         if model.slide != .main { model.slide = .main; return }
         if zoom == .drawing { leaveZoom(); return }

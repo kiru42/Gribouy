@@ -19,7 +19,7 @@ struct ToastMessage: Equatable {
     var canUndo = false
     /// nil: hidden. Letters and numbers alternate each time ⌘ is held.
     var hintsShowLetters: Bool?
-    var selection: Figure?
+    var selection: [Figure] = []
     var isBoardPanelOpen = false
     var isBoardResizing = false
     var isZooming = false

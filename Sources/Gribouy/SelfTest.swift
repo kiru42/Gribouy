@@ -276,13 +276,13 @@ final class SelfTest {
     /// Every action the app offers, except those that open another app or ask for a permission.
     private func randomUse() async {
         let commands: [KeyCommand] = Tool.allCases.map { .select($0) } + (1...9).map { .number($0, backwards: Bool.random()) }
-            + [.cyclePen, .cycleArrow, .swapColor, .thinner, .thicker, .undo, .undo, .redo, .copy, .cut, .paste, .duplicate, .delete, .editText,
+            + [.cyclePen, .cycleArrow, .swapColor, .thinner, .thicker, .undo, .undo, .redo, .copy, .cut, .paste, .duplicate, .delete, .selectAll, .editText,
                .escape, .nudge(dx: 9, dy: -9), .toggleToolbar, .toggleBoard, .clear, .closeWindow]
         func point() -> CGPoint { CGPoint(x: .random(in: 0...app.panel.frame.width), y: .random(in: 0...app.panel.frame.height)) }
         for i in 0..<4000 {
             switch Int.random(in: 0..<16) {
             case 0...4: app.setDrawing(true); app.perform(commands.randomElement()!)
-            case 5...6: mouse(.leftMouseDown, point(), clicks: .random(in: 1...2))
+            case 5...6: mouse(.leftMouseDown, point(), clicks: .random(in: 1...2), flags: [[], [], .shift, .command].randomElement()!)
             case 7...10: mouse(.leftMouseDragged, point(), flags: Bool.random() ? .shift : [])
             case 11...12: mouse(.leftMouseUp, point())
             case 13: app.editor?.insertText("é ü\n漢字 ", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -372,8 +372,9 @@ final class SelfTest {
             app.model.isBoardPanelOpen = true
             var views = (0..<4).map { ("settings-\($0)", AnyView(SettingsView(app: app, tab: $0))) }
             views.append(("board", AnyView(BoardPanel(app: app).padding())))
-            app.model.selection = Figure(kind: .rectangle, points: [.zero, CGPoint(x: 9, y: 9)])
+            app.model.selection = [Figure(kind: .rectangle, points: [.zero, CGPoint(x: 9, y: 9)])]
             views.append(("figure-fill", AnyView(FigureBar(app: app, menu: .fill).frame(width: 420, height: 100))))
+            views.append(("figure-group", AnyView(GroupBarPreview(app: app))))
             for scheme in [ColorScheme.light, .dark] {
                 views.append(("welcome-\(scheme)", AnyView(WelcomeView(app: app).padding(24).background(scheme == .dark ? Color(white: 0.25) : Color(red: 0.75, green: 0.84, blue: 0.93)).environment(\.colorScheme, scheme))))
             }
@@ -498,7 +499,7 @@ final class SelfTest {
         await key("R")
         mouse(.leftMouseDown, CGPoint(x: 400, y: 450)); mouse(.leftMouseUp, CGPoint(x: 400, y: 450))
         await wait(150)
-        check(app.model.selection?.kind == .rectangle, "a click on a shape selects it")
+        check(app.model.selection.map(\.kind) == [.rectangle], "a click on a shape selects it")
         picture("2-selection")
         await key("D", .command)
         check(engine.figures.count == 7, "⌘D duplicates")
@@ -574,6 +575,18 @@ final class SelfTest {
         await wait(200)
         check(engine.figures.count == 5, "drawings are kept")
 
+        await key("A", .command)
+        check(app.model.selection.count == 5, "⌘A selects everything")
+        picture("7-group")
+        let bounds = engine.selectedBounds
+        await drag([CGPoint(x: bounds.midX, y: bounds.midY), CGPoint(x: bounds.midX + 30, y: bounds.midY), CGPoint(x: bounds.midX + 60, y: bounds.midY + 20)])
+        check(abs(engine.selectedBounds.minX - bounds.minX - 60) < 0.01 && engine.figures.count == 5, "the group moves together")
+        await key("Z", .command)
+        await key("B")
+        await drag([CGPoint(x: 250, y: 200), CGPoint(x: 400, y: 300), CGPoint(x: 740, y: 600)], flags: .command)
+        check(app.model.selection.count >= 2 && engine.figures.count == 5, "⌘ drag selects in a frame without drawing (\(app.model.selection.count))")
+        await key(Key.escape)
+        check(!engine.hasSelection && app.isDrawing, "Esc leaves the selection")
         await key("N")
         for x in [700, 760, 820] as [CGFloat] { await click(CGPoint(x: x, y: 640)) }
         check(engine.figures.suffix(3).map(\.stampNumber) == [1, 2, 3] && engine.figures.last?.stampMark == .number, "N: each click places the next number")
@@ -636,6 +649,15 @@ final class SelfTest {
         let hidden = Self.cpuTime
         await wait(3000)
         print(String(format: "hidden: %.2f %% CPU, %.0f MB", (Self.cpuTime - hidden) / 3 * 100, Self.footprint))
+    }
+}
+
+/// A rectangle and a stroke, which have only the color and the size in common.
+private struct GroupBarPreview: View {
+    let app: AppController
+    var body: some View {
+        FigureBar(app: app, menu: .color).frame(width: 420, height: 100)
+            .onAppear { app.model.selection = [Figure(kind: .rectangle, points: [.zero, CGPoint(x: 9, y: 9)]), Figure(kind: .brush, points: [.zero])] }
     }
 }
 

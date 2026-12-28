@@ -307,51 +307,53 @@ struct ToolbarView: View {
     }
 }
 
-/// Style of the selected figure.
+/// Style of the selected figures. Only shows what applies to all of them.
 struct FigureBar: View {
     enum Menu { case color, width, fill, dash, edge, mark }
     let app: AppController
     @State var menu: Menu?
 
     var body: some View {
-        if let figure = app.model.selection {
+        let figures = app.model.selection
+        if let figure = figures.first {
             VStack(spacing: 4) {
                 HStack(spacing: 4) {
                     toggle(.color, tr("Color", "Couleur", "Color")) { Swatch(index: figure.colorIndex, palette: app.model.palette) }
                     toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthIcon(index: figure.widthIndex) }
-                    if figure.kind.isBox { toggle(.fill, tr("Fill", "Remplissage", "Relleno")) { FillIcon(fill: figure.fill) } }
-                    if figure.kind.hasDash { toggle(.dash, tr("Line style", "Style de trait", "Estilo de línea")) { DashIcon(dash: figure.dash) } }
-                    if figure.kind.hasEdge { toggle(.edge, tr("Corners", "Coins", "Esquinas")) { EdgeIcon(edge: figure.edge) } }
-                    if figure.kind == .stamp { toggle(.mark, tr("Mark", "Symbole", "Símbolo")) { MarkIcon(mark: figure.stampMark) } }
-                    if figure.kind == .text { button("character.cursor.ibeam", hint(tr("Edit the text", "Modifier le texte", "Editar el texto"), "↩")) { app.perform(.editText) } }
+                    if figures.allSatisfy(\.kind.isBox) { toggle(.fill, tr("Fill", "Remplissage", "Relleno")) { FillIcon(fill: figure.fill) } }
+                    if figures.allSatisfy(\.kind.hasDash) { toggle(.dash, tr("Line style", "Style de trait", "Estilo de línea")) { DashIcon(dash: figure.dash) } }
+                    if figures.allSatisfy(\.kind.hasEdge) { toggle(.edge, tr("Corners", "Coins", "Esquinas")) { EdgeIcon(edge: figure.edge) } }
+                    if figures.allSatisfy({ $0.kind == .stamp }) { toggle(.mark, tr("Mark", "Symbole", "Símbolo")) { MarkIcon(mark: figure.stampMark) } }
+                    if figures.count == 1, figure.kind == .text { button("character.cursor.ibeam", hint(tr("Edit the text", "Modifier le texte", "Editar el texto"), "↩")) { app.perform(.editText) } }
                     button("plus.square.on.square", hint(tr("Duplicate", "Dupliquer", "Duplicar"), "⌘D")) { app.perform(.duplicate) }
                     button("trash", hint(tr("Delete", "Supprimer", "Eliminar"), "⌫")) { app.perform(.delete) }
                 }
                 .padding(4).toolbarSurface(10)
 
-                if let menu { HStack(spacing: 4) { submenu(menu, figure) }.padding(4).toolbarSurface(10) }
+                if let menu { HStack(spacing: 4) { submenu(menu, figures) }.padding(4).toolbarSurface(10) }
             }
             .fixedSize()
             .frame(maxHeight: .infinity, alignment: .top)
-            .onChange(of: figure.id) { menu = nil }
+            .onChange(of: figures.map(\.id)) { menu = nil }
             .onChange(of: menu) { app.layoutFigureBar() }
         }
     }
 
-    @ViewBuilder private func submenu(_ menu: Menu, _ figure: Figure) -> some View {
+    @ViewBuilder private func submenu(_ menu: Menu, _ figures: [Figure]) -> some View {
+        let all = { (matches: (Figure) -> Bool) in figures.allSatisfy(matches) }
         switch menu {
         case .color:
-            ForEach(0..<Palette.count, id: \.self) { i in choice(Names.color(i), figure.colorIndex == i) { app.engine.setSelectedColor(i) } label: { Swatch(index: i, palette: app.model.palette) } }
+            ForEach(0..<Palette.count, id: \.self) { i in choice(Names.color(i), all { $0.colorIndex == i }) { app.engine.setSelectedColor(i) } label: { Swatch(index: i, palette: app.model.palette) } }
         case .width:
-            ForEach(WidthSpec.all.indices, id: \.self) { i in choice(Names.widths[i], figure.widthIndex == i) { app.engine.setSelectedWidth(i) } label: { WidthIcon(index: i) } }
+            ForEach(WidthSpec.all.indices, id: \.self) { i in choice(Names.widths[i], all { $0.widthIndex == i }) { app.engine.setSelectedWidth(i) } label: { WidthIcon(index: i) } }
         case .fill:
-            ForEach(Fill.allCases, id: \.self) { f in choice([tr("Outline only", "Contour seul", "Solo contorno"), tr("Translucent", "Semi-transparent", "Translúcido"), tr("Solid, hides what is below", "Plein, cache ce qui est dessous", "Sólido, oculta lo que hay debajo")][f.rawValue], figure.fill == f) { app.engine.setSelectedFill(f) } label: { FillIcon(fill: f) } }
+            ForEach(Fill.allCases, id: \.self) { f in choice([tr("Outline only", "Contour seul", "Solo contorno"), tr("Translucent", "Semi-transparent", "Translúcido"), tr("Solid, hides what is below", "Plein, cache ce qui est dessous", "Sólido, oculta lo que hay debajo")][f.rawValue], all { $0.fill == f }) { app.engine.setSelectedFill(f) } label: { FillIcon(fill: f) } }
         case .dash:
-            ForEach(Dash.allCases, id: \.self) { d in choice([tr("Solid", "Continu", "Continua"), tr("Dashed", "Tirets", "Discontinua"), tr("Dotted", "Pointillés", "Punteada")][d.rawValue], figure.dash == d) { app.engine.setSelectedDash(d) } label: { DashIcon(dash: d) } }
+            ForEach(Dash.allCases, id: \.self) { d in choice([tr("Solid", "Continu", "Continua"), tr("Dashed", "Tirets", "Discontinua"), tr("Dotted", "Pointillés", "Punteada")][d.rawValue], all { $0.dash == d }) { app.engine.setSelectedDash(d) } label: { DashIcon(dash: d) } }
         case .edge:
-            ForEach(GribouyCore.Edge.allCases, id: \.self) { e in choice(e == .sharp ? tr("Sharp", "Droits", "Rectas") : tr("Round", "Arrondis", "Redondeadas"), figure.edge == e) { app.engine.setSelectedEdge(e) } label: { EdgeIcon(edge: e) } }
+            ForEach(GribouyCore.Edge.allCases, id: \.self) { e in choice(e == .sharp ? tr("Sharp", "Droits", "Rectas") : tr("Round", "Arrondis", "Redondeadas"), all { $0.edge == e }) { app.engine.setSelectedEdge(e) } label: { EdgeIcon(edge: e) } }
         case .mark:
-            ForEach(StampMark.allCases, id: \.self) { m in choice(m.title, figure.stampMark == m) { app.pick(mark: m) } label: { MarkIcon(mark: m) } }
+            ForEach(StampMark.allCases, id: \.self) { m in choice(m.title, all { $0.stampMark == m }) { app.pick(mark: m) } label: { MarkIcon(mark: m) } }
         }
     }
 

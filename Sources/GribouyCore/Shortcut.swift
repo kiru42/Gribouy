@@ -28,7 +28,7 @@ public struct Shortcut: Codable, Hashable, Sendable {
 
     static let reserved: Set<Shortcut> = [
         settings,
-        Shortcut("C", .command), Shortcut("V", .command), Shortcut("X", .command), Shortcut("D", .command),
+        Shortcut("A", .command), Shortcut("C", .command), Shortcut("V", .command), Shortcut("X", .command), Shortcut("D", .command),
         Shortcut("Z", .command), Shortcut("Z", [.command, .shift]), Shortcut("Q", .command), Shortcut("W", .command),
     ]
 
@@ -52,7 +52,7 @@ public struct Shortcut: Codable, Hashable, Sendable {
 public enum KeyCommand: Equatable, Sendable {
     case select(Tool), selectStamp(numbered: Bool), cyclePen, cycleArrow, number(Int, backwards: Bool)
     case swapColor, thinner, thicker
-    case undo, redo, copy, cut, paste, duplicate, delete, editText, escape
+    case undo, redo, copy, cut, paste, duplicate, delete, selectAll, editText, escape
     case nudge(dx: Int, dy: Int)
     case toggleToolbar, toggleBoard, clear, openSettings, screenshot, zoom, quit, closeWindow
 
@@ -71,6 +71,7 @@ public enum KeyCommand: Equatable, Sendable {
             switch (pressed.key, modifiers) {
             case ("Z", .command): return .undo
             case ("Z", [.command, .shift]): return .redo
+            case ("A", .command): return .selectAll
             case ("C", .command): return .copy
             case ("X", .command): return .cut
             case ("V", .command): return .paste
