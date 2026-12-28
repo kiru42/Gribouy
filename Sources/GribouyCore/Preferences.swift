@@ -69,6 +69,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var fadeDuration: Double = 1
 
     public var startsHidden = false
+    /// Off unless the user wants it: Gribouy promises to send nothing on its own.
+    public var checksForUpdates = false
+    /// Seconds since 1970.
+    public var lastUpdateCheck: Double = 0
     /// UUID of the display to draw on, or empty to follow the pointer.
     public var lockedDisplay = ""
     public var lockedDisplayName = ""
@@ -103,7 +107,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             boardPattern, boardOpacity, boardSpacing, boardX, boardY, boardWidth,
             boardHeight, alwaysOn, showsBorder, cursor, smoothing, clearsOnHide,
             laserDuration, fadeDelay, fadeDuration, startsHidden, lockedDisplay, lockedDisplayName,
-            screenshotFolder, captureOutput, spotlightRadius, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut, spotlightShortcut
+            screenshotFolder, captureOutput, spotlightRadius, checksForUpdates, lastUpdateCheck, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut, spotlightShortcut
     }
 
     public init() {}
@@ -133,6 +137,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.fadeDuration, &fadeDuration); read(.startsHidden, &startsHidden)
         read(.lockedDisplay, &lockedDisplay); read(.lockedDisplayName, &lockedDisplayName); read(.screenshotFolder, &screenshotFolder)
         read(.captureOutput, &captureOutput); read(.spotlightRadius, &spotlightRadius)
+        read(.checksForUpdates, &checksForUpdates); read(.lastUpdateCheck, &lastUpdateCheck)
         readShortcut(.toggleShortcut, &toggleShortcut); readShortcut(.toolbarShortcut, &toolbarShortcut)
         readShortcut(.boardShortcut, &boardShortcut); readShortcut(.clearShortcut, &clearShortcut)
         readShortcut(.screenshotShortcut, &screenshotShortcut); readShortcut(.zoomShortcut, &zoomShortcut)
@@ -165,6 +170,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(lockedDisplay, forKey: .lockedDisplay); try c.encode(lockedDisplayName, forKey: .lockedDisplayName)
         try c.encode(screenshotFolder, forKey: .screenshotFolder); try c.encode(captureOutput, forKey: .captureOutput)
         try c.encode(spotlightRadius, forKey: .spotlightRadius)
+        try c.encode(checksForUpdates, forKey: .checksForUpdates); try c.encode(lastUpdateCheck, forKey: .lastUpdateCheck)
         // Written even when nil: a removed shortcut must not come back as its default.
         try c.encode(toggleShortcut, forKey: .toggleShortcut); try c.encode(toolbarShortcut, forKey: .toolbarShortcut)
         try c.encode(boardShortcut, forKey: .boardShortcut); try c.encode(clearShortcut, forKey: .clearShortcut)
@@ -196,6 +202,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         boardHeight = number(boardHeight, 0.1...1, d.boardHeight)
         boardX = number(boardX, 0...(1 - boardWidth), 0)
         boardY = number(boardY, 0...(1 - boardHeight), 0)
+        lastUpdateCheck = number(lastUpdateCheck, 0...1e11, 0)
         spotlightRadius = number(spotlightRadius, SpotlightLayout.radii.lowerBound...SpotlightLayout.radii.upperBound, d.spotlightRadius)
         laserDuration = number(laserDuration, Self.laserRange, d.laserDuration)
         fadeDelay = number(fadeDelay, Self.fadeDelayRange, d.fadeDelay)

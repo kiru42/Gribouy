@@ -280,6 +280,11 @@ private struct ApplicationSettings: View {
                 }
             }
             Section {
+                Toggle(tr("Look for a new version every day", "Rechercher une nouvelle version chaque jour", "Buscar una versión nueva cada día"), isOn: $model.prefs.checksForUpdates)
+            } footer: {
+                Text(tr("Asks GitHub for the latest version number, and nothing else.", "Demande à GitHub le numéro de la dernière version, et rien d'autre.", "Solo pide a GitHub el número de la última versión.")).foregroundStyle(.secondary)
+            }
+            Section {
                 Button(tr("Reset all settings…", "Réinitialiser tous les réglages…", "Restablecer todos los ajustes…")) { isConfirmingReset = true }
                     .confirmationDialog(tr("Reset all settings?", "Réinitialiser tous les réglages ?", "¿Restablecer todos los ajustes?"), isPresented: $isConfirmingReset) {
                         Button(tr("Reset", "Réinitialiser", "Restablecer"), role: .destructive) { app.resetPreferences() }

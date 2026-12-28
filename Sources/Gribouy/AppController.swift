@@ -53,6 +53,7 @@ final class AppController: NSObject, CanvasDelegate {
     /// What the store has under each name.
     private var savedFigures: [String: [Figure]] = [:]
     private var saveTimer: Timer?
+    private var updateTimer: Timer?
     private var zoomIndex = Constants.initialZoomIndex
     private var zoomFocus = CGPoint.zero
     private var wasDrawingBeforeZoom = true
@@ -137,6 +138,59 @@ final class AppController: NSObject, CanvasDelegate {
     func begin() {
         model.isWelcomeOpen = model.isFirstLaunch
         if model.prefs.startsHidden { updatePointerMode() } else { setDrawing(true) }
+        checkForUpdatesIfDue()
+        // The app can stay open for weeks.
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkForUpdatesIfDue() }
+        }
+        updateTimer?.tolerance = 600
+    }
+
+    // MARK: Updates
+
+    private func checkForUpdatesIfDue() {
+        let since = Date().timeIntervalSince1970 - model.prefs.lastUpdateCheck
+        guard model.prefs.checksForUpdates, model.newVersion == nil, since < 0 || since > Updates.interval else { return }
+        // Even if it fails: no network is no reason to try every hour.
+        model.prefs.lastUpdateCheck = Date().timeIntervalSince1970
+        Task {
+            guard let latest = try? await Updates.latest(), latest > Updates.current else { return }
+            model.newVersion = latest
+            let text = tr("Gribouy \(latest) is available", "Gribouy \(latest) est disponible", "Gribouy \(latest) está disponible")
+            toast.show(text, button: tr("Download", "Télécharger", "Descargar"), on: isDrawing ? screen : preferredScreen()) { self.downloadUpdate() }
+        }
+    }
+
+    /// Asked from the menu: always answers.
+    func checkForUpdates() {
+        if model.newVersion != nil { downloadUpdate(); return }
+        setDrawing(false)
+        Task {
+            let alert = NSAlert()
+            do {
+                let latest = try await Updates.latest(), current = Updates.current
+                if latest > current {
+                    model.newVersion = latest
+                    alert.messageText = tr("Gribouy \(latest) is available", "Gribouy \(latest) est disponible", "Gribouy \(latest) está disponible")
+                    alert.informativeText = tr("You have version \(current).", "Vous avez la version \(current).", "Tiene la versión \(current).")
+                    alert.addButton(withTitle: tr("Download", "Télécharger", "Descargar"))
+                    alert.addButton(withTitle: tr("Later", "Plus tard", "Más tarde"))
+                } else {
+                    alert.messageText = tr("Gribouy is up to date", "Gribouy est à jour", "Gribouy está actualizado")
+                    alert.informativeText = tr("Version \(current) is the latest one.", "La version \(current) est la plus récente.", "La versión \(current) es la más reciente.")
+                }
+            } catch {
+                alert.messageText = tr("Could not check for updates", "Impossible de rechercher les mises à jour", "No se han podido buscar actualizaciones")
+                alert.informativeText = error.localizedDescription
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn, model.newVersion != nil { downloadUpdate() }
+        }
+    }
+
+    private func downloadUpdate() {
+        setDrawing(false)
+        NSWorkspace.shared.open(Updates.downloadPage)
     }
 
     func closeWelcome() {
@@ -209,6 +263,7 @@ final class AppController: NSObject, CanvasDelegate {
         if p.showsBoard != old.showsBoard, !documentKey.isEmpty { showDrawings() }
         if p.lockedDisplay != old.lockedDisplay, isVisible { place(on: preferredScreen()) }
         if p.clearsOnHide != old.clearsOnHide { saveDrawings() }
+        if p.checksForUpdates, !old.checksForUpdates { checkForUpdatesIfDue() }
         if p.alwaysOn != old.alwaysOn, !isDrawing { updatePointerMode() }
         if p.tool != old.tool || p.cursor != old.cursor || p.numbersStamps != old.numbersStamps { showCursorIcon() }
         model.saveSoon()

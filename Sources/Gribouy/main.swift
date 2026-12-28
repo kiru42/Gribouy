@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, tr("Spotlight", "Projecteur", "Foco"), p.spotlightShortcut, isOn: app.model.isSpotlightOn) { $0.toggleSpotlight() }
         menu.addItem(.separator())
         add(menu, tr("Settings…", "Réglages…", "Ajustes…"), .settings) { $0.openSettings() }
+        let update = app.model.newVersion.map { tr("Download Gribouy \($0)…", "Télécharger Gribouy \($0)…", "Descargar Gribouy \($0)…") } ?? tr("Check for Updates…", "Rechercher les mises à jour…", "Buscar actualizaciones…")
+        add(menu, update, nil) { $0.checkForUpdates() }
         add(menu, tr("About Gribouy", "À propos de Gribouy", "Acerca de Gribouy"), nil) { app in
             app.setDrawing(false)
             NSApp.activate(ignoringOtherApps: true)

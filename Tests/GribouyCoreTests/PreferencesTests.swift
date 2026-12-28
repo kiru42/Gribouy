@@ -53,6 +53,15 @@ struct PreferencesTests {
         #expect(SpotlightLayout.resized(600, by: 1e9) == 600 && SpotlightLayout.resized(50, by: -.infinity) == 50)
     }
 
+    @Test func versionsAreCompared() throws {
+        func v(_ s: String) throws -> Version { try #require(Version(s)) }
+        #expect(try v("v1.10.0") > v("1.9.9") && v("1.6") == v("1.6.0") && v("1.6.0") < v("1.6.0.1") && v("v2").description == "2")
+        for bad in ["", "v", "1..2", "1.2-beta", "1.2.3.4.5", "-1", "1.٣", "99999999999"] { #expect(Version(bad) == nil, "\(bad)") }
+        #expect(Version.latest(fromRelease: Data(#"{"tag_name":"v1.7.0","draft":false}"#.utf8)) == (try v("1.7.0")))
+        for bad in ["", "{}", #"{"tag_name":3}"#, #"{"message":"rate limit"}"#] { #expect(Version.latest(fromRelease: Data(bad.utf8)) == nil) }
+        #expect(!Preferences().checksForUpdates)
+    }
+
     @Test func captureAreaBecomesPixels() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         #expect(CaptureArea.between(pt(300, 200), pt(100, 50), in: screen) == CGRect(x: 100, y: 50, width: 200, height: 150))

@@ -35,7 +35,9 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Réglages | ⌘, |
 | Quitter le dessin | Échap deux fois, ou clic droit |
 
-La capture et le zoom demandent l'autorisation « Enregistrement de l'écran ». L'app n'envoie aucune donnée.
+La capture et le zoom demandent l'autorisation « Enregistrement de l'écran ».
+
+L'app n'envoie aucune donnée. Elle ne contacte GitHub que pour chercher une nouvelle version, quand vous le demandez dans le menu ou si vous cochez la recherche quotidienne dans les réglages.
 
 Le tableau blanc a ses propres dessins, séparés de ceux faits par-dessus les apps, et s'exporte en PDF depuis le menu.
 
