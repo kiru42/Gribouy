@@ -246,11 +246,11 @@ public final class Renderer {
 
         ctx.setFillColor(outlineColor(figure, erased: erased).cgColor())
         ctx.fillEllipse(in: CGRect(origin: c, size: .zero).insetBy(dx: -r * 0.65, dy: -r * 0.65))
-        Self.drawMark(figure.stampMark, center: c, size: r * 0.65, color: color, in: ctx)
+        Self.drawMark(figure.stampMark, number: figure.stampNumber, center: c, size: r * 0.65, color: color, in: ctx)
     }
 
     /// Draws a stamp symbol that fits a circle of radius `size`.
-    public static func drawMark(_ mark: StampMark, center c: CGPoint, size: CGFloat, color: CGColor, in ctx: CGContext) {
+    public static func drawMark(_ mark: StampMark, number: Int = 1, center c: CGPoint, size: CGFloat, color: CGColor, in ctx: CGContext) {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * size, y: c.y + y * size) }
         ctx.saveGState()
         defer { ctx.restoreGState() }
@@ -261,6 +261,15 @@ public final class Renderer {
         ctx.setLineJoin(.round)
         func dot() { ctx.fillEllipse(in: CGRect(origin: p(0, 0.5), size: .zero).insetBy(dx: -size * 0.13, dy: -size * 0.13)) }
         switch mark {
+        case .number:
+            let text = String(number)
+            let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, size * [1.5, 1.15, 0.8][min(text.count, 3) - 1], nil) ?? TextFont.font(size: size)
+            let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: color] as CFDictionary
+            guard let string = CFAttributedStringCreate(nil, text as CFString, attributes) else { return }
+            let line = CTLineCreateWithAttributedString(string), ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            ctx.textPosition = CGPoint(x: c.x - ink.midX, y: c.y + ink.midY)
+            CTLineDraw(line, ctx)
         case .cross:
             ctx.move(to: p(-0.36, -0.36)); ctx.addLine(to: p(0.36, 0.36))
             ctx.move(to: p(0.36, -0.36)); ctx.addLine(to: p(-0.36, 0.36))

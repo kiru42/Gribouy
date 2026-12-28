@@ -5,7 +5,7 @@ public enum Dash: Int, Codable, CaseIterable, Sendable { case solid, dashed, dot
 public enum Edge: Int, Codable, CaseIterable, Sendable { case sharp, round }
 /// The inside of a rectangle, a diamond or an oval. `solid` hides what is below.
 public enum Fill: Int, Codable, CaseIterable, Sendable { case none, tint, solid }
-public enum StampMark: String, Codable, CaseIterable, Sendable { case cross, exclamation, question, check }
+public enum StampMark: String, Codable, CaseIterable, Sendable { case cross, exclamation, question, check, number }
 
 public enum Handle: Sendable, Equatable, CaseIterable {
     /// Corners are relative to the figure's points: `a` is points[0], `b` is points[1],
@@ -33,6 +33,8 @@ public struct Figure: Identifiable, Equatable, Sendable {
     public var stampAngle: CGFloat = 0
     public var stampHasPointer = false
     public var stampMark: StampMark = .cross
+    /// Shown when the mark is `number`.
+    public var stampNumber = 1
     public var text = ""
     public var textSize: CGSize = .zero
     public var scale: CGFloat = 1
@@ -47,6 +49,8 @@ public struct Figure: Identifiable, Equatable, Sendable {
         self.widthIndex = widthIndex
         self.hue = hue
     }
+
+    public static let maxStampNumber = 999
 
     public var isRainbow: Bool { colorIndex == Palette.rainbowIndex }
     public var width: WidthSpec { .at(widthIndex) }

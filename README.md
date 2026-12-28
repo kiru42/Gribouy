@@ -19,7 +19,7 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Action | Touches |
 | --- | --- |
 | Dessiner ou reprendre le pointeur | ⇧⌘A, partout |
-| Outils | B pinceau, P stylo, A flèche, R rectangle, D losange, O ovale, S tampon, T texte, H surligneur, L laser, E gomme |
+| Outils | B pinceau, P stylo, A flèche, R rectangle, D losange, O ovale, S tampon, N pastilles numérotées, T texte, H surligneur, L laser, E gomme |
 | Choisir par numéro | 1 à 9 (rangée du haut, même en AZERTY) |
 | Trait droit, forme régulière | ⇧ |
 | Remplir une forme | Un clic sur la forme, puis le bouton de remplissage : contour, semi-transparent ou plein |

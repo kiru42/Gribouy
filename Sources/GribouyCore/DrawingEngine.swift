@@ -72,6 +72,13 @@ public final class DrawingEngine {
     public var colorIndex = 1 { didSet { colorIndex = colorIndex.clamped(0, Palette.count - 1) } }
     public var widthIndex = 2 { didSet { widthIndex = widthIndex.clamped(0, WidthSpec.all.count - 1) } }
 
+    /// The mark of the next stamps.
+    public var stampMark = StampMark.cross
+    /// Follows the numbers on screen, so that undoing or clearing also rewinds the count.
+    public var nextStampNumber: Int {
+        min(Figure.maxStampNumber, (figures.lazy.filter { $0.kind == .stamp && $0.stampMark == .number }.map(\.stampNumber).max() ?? 0) + 1)
+    }
+
     /// Finished figures changed inside this area.
     public var onFiguresChanged: (CGRect) -> Void = { _ in }
     /// The stroke in progress, laser, eraser, fading strokes or selection changed inside this area.
@@ -213,6 +220,7 @@ public final class DrawingEngine {
             var figure = Figure(kind: tool, points: [p], colorIndex: colorIndex, widthIndex: widthIndex, hue: hue)
             if tool.isLinear || tool.isBox { figure.points.append(p) }
             if tool.isFreehand, let pressure { figure.pressures = [pressure.clamped(0, 1)] }
+            if tool == .stamp { (figure.stampMark, figure.stampNumber) = (stampMark, nextStampNumber) }
             if tool == .fadepen { pauseFade() }
             draft = figure
             interaction = .drawing(straightFrom: nil)
@@ -488,7 +496,13 @@ public final class DrawingEngine {
     public func setSelectedDash(_ dash: Dash) { updateSelected { $0.dash = dash } }
     public func setSelectedEdge(_ edge: Edge) { updateSelected { $0.edge = edge } }
     public func setSelectedFill(_ fill: Fill) { updateSelected { $0.fill = fill } }
-    public func setSelectedStampMark(_ mark: StampMark) { updateSelected { $0.stampMark = mark } }
+    public func setSelectedStampMark(_ mark: StampMark) { 
+        let number = nextStampNumber
+        updateSelected {
+            if mark == .number, $0.stampMark != .number { $0.stampNumber = number }
+            $0.stampMark = mark
+        }
+    }
     public func setSelectedWidth(_ index: Int) {
         updateSelected { f in
             f.widthIndex = index.clamped(0, WidthSpec.all.count - 1)
@@ -525,6 +539,7 @@ public final class DrawingEngine {
     private func insert(_ figure: Figure) {
         var figure = figure
         figure.id = UUID()
+        if figure.stampMark == .number { figure.stampNumber = nextStampNumber }
         deselect()
         commit(figures + [figure])
         selection = figure.id

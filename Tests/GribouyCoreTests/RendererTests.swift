@@ -28,7 +28,7 @@ struct RendererTests {
             }
             for (i, mark) in StampMark.allCases.enumerated() {
                 var f = Figure(kind: .stamp, points: [pt(840 + CGFloat(i % 2) * 130, y + CGFloat(i / 2) * 110)], colorIndex: color, hue: 200)
-                f.stampMark = mark
+                (f.stampMark, f.stampNumber) = (mark, [1, 27, 345][row])
                 if i > 0 { f.pointStamp(at: pt(f.origin.x + 60, f.origin.y + CGFloat(i - 2) * 50)) }
                 figures.append(f)
             }

@@ -199,7 +199,7 @@ final class AppController: NSObject, CanvasDelegate {
         if p.lockedDisplay != old.lockedDisplay, isVisible { place(on: preferredScreen()) }
         if p.clearsOnHide != old.clearsOnHide { saveDrawings() }
         if p.alwaysOn != old.alwaysOn, !isDrawing { updatePointerMode() }
-        if p.tool != old.tool || p.cursor != old.cursor { showCursorIcon() }
+        if p.tool != old.tool || p.cursor != old.cursor || p.numbersStamps != old.numbersStamps { showCursorIcon() }
         model.saveSoon()
     }
 
@@ -208,6 +208,7 @@ final class AppController: NSObject, CanvasDelegate {
         engine.select(tool: toolBeforeErasing == nil ? p.tool : .eraser)
         engine.colorIndex = p.colorIndex
         engine.widthIndex = p.widthIndex
+        engine.stampMark = p.numbersStamps ? .number : p.stampMark
         engine.options.smoothing = p.smoothing
         engine.options.laserDuration = p.laserDuration
         engine.options.fadeDelay = p.fadeDelay
@@ -581,7 +582,8 @@ final class AppController: NSObject, CanvasDelegate {
         }
         if let shape = Cursors.shape(pointerShape) { return shape }
         let p = model.prefs
-        return Cursors.cursor(style: p.cursor, tool: toolBeforeErasing == nil ? p.tool : .eraser, color: renderer.palette.color(p.colorIndex, hue: 210), widthIndex: p.widthIndex, showsIcon: showsCursorIcon)
+        let tool = toolBeforeErasing == nil ? p.tool : .eraser
+        return Cursors.cursor(style: p.cursor, tool: tool, symbol: p.symbol(of: tool), color: renderer.palette.color(p.colorIndex, hue: 210), widthIndex: p.widthIndex, showsIcon: showsCursorIcon)
     }
 
     private func updateCursor() {
@@ -702,6 +704,9 @@ final class AppController: NSObject, CanvasDelegate {
         var p = model.prefs
         switch command {
         case .select(let tool): pick(tool: tool)
+        case .selectStamp(let numbered):
+            model.prefs.numbersStamps = numbered
+            pick(tool: .stamp)
         case .cyclePen: pickNext([.pen, .fadepen], last: p.lastBrush)
         case .cycleArrow: pickNext([.arrow, .flatArrow], last: p.lastShape)
         case .number(let n, let backwards): number(n - 1, backwards: backwards)
@@ -780,6 +785,15 @@ final class AppController: NSObject, CanvasDelegate {
         } else {
             pick(tool: tools.contains(last) ? last : tools[0])
         }
+    }
+
+    /// Also the mark of the next stamps.
+    func pick(mark: StampMark) {
+        engine.setSelectedStampMark(mark)
+        var p = model.prefs
+        p.numbersStamps = mark == .number
+        if mark != .number { p.stampMark = mark }
+        model.prefs = p
     }
 
     /// A first click picks the group's last used tool, a second one shows the others.

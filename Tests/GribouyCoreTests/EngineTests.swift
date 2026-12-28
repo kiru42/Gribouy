@@ -107,6 +107,31 @@ struct EngineTests {
         #expect(engine.figures.isEmpty)
     }
 
+    @Test func stampsAreNumbered() {
+        func numbers() -> [Int] { engine.figures.map(\.stampNumber) }
+        engine.select(tool: .stamp)
+        engine.stampMark = .number
+        for x in [100, 300, 500] as [CGFloat] { engine.gesture([pt(x, 100)]) }
+        #expect(numbers() == [1, 2, 3])
+        engine.undo()
+        engine.gesture([pt(700, 100)])
+        #expect(numbers() == [1, 2, 3], "undo gives the number back")
+        engine.gesture([pt(700, 100)])
+        engine.duplicateSelected()
+        #expect(numbers() == [1, 2, 3, 4], "a copy is the next one")
+        engine.clear()
+        engine.gesture([pt(100, 100)])
+        #expect(numbers() == [1], "clearing starts again")
+        engine.stampMark = .check
+        engine.gesture([pt(300, 100)])
+        engine.gesture([pt(300, 100)])
+        #expect(engine.selectedFigure?.stampMark == .check)
+        engine.setSelectedStampMark(.number)
+        #expect(engine.selectedFigure?.stampNumber == 2)
+        engine.setSelectedStampMark(.number)
+        #expect(engine.selectedFigure?.stampNumber == 2)
+    }
+
     @Test func clickingAStrokeNeverSelectsIt() {
         engine.drag(.brush, [pt(0, 0), pt(100, 0)])
         engine.drag(.brush, [pt(50, 0), pt(50, 100)])
@@ -230,6 +255,7 @@ struct EngineTests {
             case 21: engine.copySelected(); engine.paste(at: point())
             case 22: engine.duplicateSelected()
             case 23: engine.setSelectedWidth(.random(in: -3...9, using: &random)); engine.setSelectedColor(.random(in: -3...9, using: &random))
+                engine.stampMark = StampMark.allCases.randomElement(using: &random)!; engine.setSelectedStampMark(engine.stampMark)
             case 24: engine.editSelectedText()
             case 25: engine.commitText(["", "a", "deux mots", "Un texte bien plus long\nsur deux lignes"].randomElement(using: &random)!)
             case 26: engine.setFadePaused(.random(using: &random), time: time)
