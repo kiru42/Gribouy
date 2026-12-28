@@ -191,6 +191,30 @@ struct EngineTests {
         engine.cancelInteraction()
     }
 
+    @Test func pastedThingsStayOnScreen() throws {
+        let area = CGRect(x: 0, y: 30, width: 1000, height: 700)
+        let image = try #require(FigureImage(data: DrawingStoreTests.png(400, 200)))
+        engine.insert(image, size: image.size, at: pt(990, 40), in: area)
+        #expect(engine.figures[0].bounds == CGRect(x: 600, y: 30, width: 400, height: 200) && engine.selectedIDs.count == 1)
+        engine.insert(image, size: CGSize(width: 9000, height: 4500), at: pt(500, 300), in: area)
+        #expect(area.contains(engine.figures[1].bounds) && engine.figures[1].bounds.width == 700)
+        engine.undo()
+        // A corner keeps the proportions, and one can draw over the picture.
+        engine.pointerDown(at: pt(650, 100), frames: true, time: 0); engine.pointerUp(at: pt(650, 100), time: 0)
+        #expect(engine.selectedFigure?.kind == .image)
+        engine.gesture([pt(1005, 235), pt(1205, 235), pt(1205, 335)])
+        #expect(engine.figures[0].bounds.size == CGSize(width: 600, height: 300))
+        engine.deselect()
+        engine.drag(.brush, [pt(700, 100), pt(750, 120)])
+        #expect(engine.figures.map(\.kind) == [.image, .brush])
+        engine.drag(.eraser, [pt(700, 90), pt(700, 110)])
+        #expect(engine.figures.map(\.kind) == [.image], "erasing over a picture leaves it")
+
+        engine.insert(text: String(repeating: "mot ", count: 300), at: pt(0, 0), in: area)
+        let text = engine.figures[1]
+        #expect(area.contains(text.bounds) && !text.autoResize)
+    }
+
     @Test func clickingAStrokeNeverSelectsIt() {
         engine.drag(.brush, [pt(0, 0), pt(100, 0)])
         engine.drag(.brush, [pt(50, 0), pt(50, 100)])
@@ -293,6 +317,7 @@ struct EngineTests {
         let engine = DrawingEngine(measure: fakeMeasure)
         let renderer = Renderer(measure: fakeMeasure)
         let ctx = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let picture = FigureImage(data: DrawingStoreTests.png(64, 32))!
         var time: TimeInterval = 0
         func point() -> CGPoint {
             switch Int.random(in: 0..<40, using: &random) {
@@ -317,7 +342,7 @@ struct EngineTests {
                 engine.stampMark = StampMark.allCases.randomElement(using: &random)!; engine.setSelectedStampMark(engine.stampMark)
             case 24: if step % 2 == 0 { engine.selectAll() } else { engine.editSelectedText() }
             case 25: engine.commitText(["", "a", "deux mots", "Un texte bien plus long\nsur deux lignes"].randomElement(using: &random)!)
-            case 26: engine.setFadePaused(.random(using: &random), time: time)
+            case 26: engine.insert(picture, size: picture.size, at: point(), in: CGRect(x: 0, y: 0, width: 400, height: 300)); engine.setFadePaused(.random(using: &random), time: time)
             case 27: engine.colorIndex = .random(in: -2...9, using: &random); engine.widthIndex = .random(in: -2...9, using: &random)
             case 28: if step % 5 == 0 { engine.clear() } else { engine.deleteSelected() }
             default: engine.tick(time)

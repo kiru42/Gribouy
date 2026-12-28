@@ -80,6 +80,14 @@ public final class Renderer {
             drawStamp(figure, in: ctx, erased: erased)
         case .text:
             drawText(figure, in: ctx, color: color, erased: erased, alpha: opacity)
+        case .image:
+            guard let picture = figure.image?.picture else { break }
+            let r = figure.bounds
+            ctx.setAlpha(opacity)
+            ctx.interpolationQuality = .medium
+            ctx.translateBy(x: r.minX, y: r.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(picture, in: CGRect(origin: .zero, size: r.size))
         case .laser, .eraser:
             break
         }

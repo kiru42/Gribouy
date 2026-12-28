@@ -121,7 +121,7 @@ public final class DrawingEngine {
     public var fadeAlpha: CGFloat { fadeAlphaShown }
 
     public func select(tool newTool: Tool) {
-        guard newTool != tool else { return }
+        guard newTool != tool, Tool.allCases.contains(newTool) else { return }
         cancelInteraction()
         deselect()
         tool = newTool
@@ -580,12 +580,45 @@ public final class DrawingEngine {
         commit(figures.filter { !ids.contains($0.id) })
     }
 
+    public var hasCopy: Bool { !clipboard.isEmpty }
     public func copySelected() { if hasSelection { clipboard = selectedFigures } }
 
     public func paste(at p: CGPoint) {
         guard !isBusy, let p = Geometry.sanitize(p), !clipboard.isEmpty else { return }
         let b = clipboard.reduce(CGRect.null) { $0.union($1.bounds) }
         insert(clipboard, dx: p.x - b.midX, dy: p.y - b.midY)
+    }
+
+    /// Centered on `p`, but entirely inside `area`.
+    public func insert(_ image: FigureImage, size: CGSize, at p: CGPoint, in area: CGRect) {
+        guard !isBusy, let p = Geometry.sanitize(p), size.width >= 1, size.height >= 1 else { return }
+        let k = min(1, area.width * 0.7 / size.width, area.height * 0.7 / size.height)
+        var figure = Figure(kind: .image, points: [.zero, CGPoint(x: size.width * k, y: size.height * k)])
+        (figure.image, figure.edge) = (image, .sharp)
+        figure.updateRatio()
+        insert(figure, at: p, in: area)
+    }
+
+    /// Long lines are wrapped.
+    public func insert(text: String, at p: CGPoint, in area: CGRect) {
+        guard !isBusy, let p = Geometry.sanitize(p), !text.isEmpty else { return }
+        var figure = Figure(kind: .text, points: [.zero], colorIndex: colorIndex, widthIndex: widthIndex, hue: hue)
+        figure.text = text
+        figure.fitText(measure)
+        let width = max(area.width * 0.7, 100)
+        if figure.textSize.width > width {
+            figure.textSize = CGSize(width: width, height: measure.height(text, widthIndex: widthIndex, wrappedTo: width))
+            figure.autoResize = false
+        }
+        if figure.textSize.height > area.height * 0.9 { figure.scale = max(Constants.minTextScale, area.height * 0.9 / figure.textSize.height) }
+        advanceHue(by: figure)
+        insert(figure, at: p, in: area)
+    }
+
+    private func insert(_ figure: Figure, at p: CGPoint, in area: CGRect) {
+        let size = figure.bounds.size
+        insert([figure], dx: (p.x - size.width / 2).clamped(area.minX, max(area.minX, area.maxX - size.width)),
+               dy: (p.y - size.height / 2).clamped(area.minY, max(area.minY, area.maxY - size.height)))
     }
 
     public func duplicateSelected() {

@@ -318,9 +318,11 @@ struct FigureBar: View {
         if let figure = figures.first {
             VStack(spacing: 4) {
                 HStack(spacing: 4) {
-                    toggle(.color, tr("Color", "Couleur", "Color")) { Swatch(index: figure.colorIndex, palette: app.model.palette) }
-                    toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthIcon(index: figure.widthIndex) }
-                    if figures.allSatisfy(\.kind.isBox) { toggle(.fill, tr("Fill", "Remplissage", "Relleno")) { FillIcon(fill: figure.fill) } }
+                    if let first = figures.first(where: { $0.kind != .image }) {
+                        toggle(.color, tr("Color", "Couleur", "Color")) { Swatch(index: first.colorIndex, palette: app.model.palette) }
+                        toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthIcon(index: first.widthIndex) }
+                    }
+                    if figures.allSatisfy(\.kind.canBeFilled) { toggle(.fill, tr("Fill", "Remplissage", "Relleno")) { FillIcon(fill: figure.fill) } }
                     if figures.allSatisfy(\.kind.hasDash) { toggle(.dash, tr("Line style", "Style de trait", "Estilo de línea")) { DashIcon(dash: figure.dash) } }
                     if figures.allSatisfy(\.kind.hasEdge) { toggle(.edge, tr("Corners", "Coins", "Esquinas")) { EdgeIcon(edge: figure.edge) } }
                     if figures.allSatisfy({ $0.kind == .stamp }) { toggle(.mark, tr("Mark", "Symbole", "Símbolo")) { MarkIcon(mark: figure.stampMark) } }
@@ -340,7 +342,7 @@ struct FigureBar: View {
     }
 
     @ViewBuilder private func submenu(_ menu: Menu, _ figures: [Figure]) -> some View {
-        let all = { (matches: (Figure) -> Bool) in figures.allSatisfy(matches) }
+        let all = { (matches: (Figure) -> Bool) in figures.allSatisfy { $0.kind == .image || matches($0) } }
         switch menu {
         case .color:
             ForEach(0..<Palette.count, id: \.self) { i in choice(Names.color(i), all { $0.colorIndex == i }) { app.engine.setSelectedColor(i) } label: { Swatch(index: i, palette: app.model.palette) } }
@@ -372,7 +374,7 @@ struct FigureBar: View {
 }
 
 extension Tool {
-    var hasDash: Bool { self == .flatArrow || self == .line || isBox }
+    var hasDash: Bool { self == .flatArrow || self == .line || canBeFilled }
     var hasEdge: Bool { self == .rectangle || self == .diamond }
 }
 

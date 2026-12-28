@@ -32,6 +32,9 @@ struct RendererTests {
                 if i > 0 { f.pointStamp(at: pt(f.origin.x + 60, f.origin.y + CGFloat(i - 2) * 50)) }
                 figures.append(f)
             }
+            var photo = Figure(kind: .image, points: [pt(1240, y + 20), pt(1300, y + 60)])
+            (photo.image, photo.edge) = (FigureImage(data: DrawingStoreTests.png(60, 40)), .sharp)
+            figures.append(photo)
             var text = Figure(kind: .text, points: [pt(1060, y)], colorIndex: color, hue: 10)
             text.text = "Déjà vu\nça marche"
             text.fitText(.coreText)

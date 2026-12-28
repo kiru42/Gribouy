@@ -36,6 +36,7 @@ public struct Figure: Identifiable, Equatable, Sendable {
     /// Shown when the mark is `number`.
     public var stampNumber = 1
     public var text = ""
+    public var image: FigureImage?
     public var textSize: CGSize = .zero
     public var scale: CGFloat = 1
     public var autoResize = true
@@ -56,7 +57,7 @@ public struct Figure: Identifiable, Equatable, Sendable {
     public var width: WidthSpec { .at(widthIndex) }
     public var origin: CGPoint { points.first ?? .zero }
     public var end: CGPoint { points.count > 1 ? points[1] : origin }
-    public var isValid: Bool { !points.isEmpty && (!(kind.isLinear || kind.isBox) || points.count == 2) }
+    public var isValid: Bool { !points.isEmpty && (!(kind.isLinear || kind.isBox) || points.count == 2) && (kind != .image || image != nil) }
 
     public mutating func freeze() { if kind.isFreehand { hull = Geometry.boundingBox(points) } }
 
@@ -284,7 +285,7 @@ public struct Figure: Identifiable, Equatable, Sendable {
             return flatArrowSegments.contains { Geometry.distance(segment: a, b, toSegment: $0.0, $0.1) <= tolerance }
         case .line:
             return Geometry.polyline(points, isWithin: tolerance, ofSegment: a, b)
-        case .rectangle, .diamond, .oval:
+        case .rectangle, .diamond, .oval, .image:
             return Geometry.polyline(boxPolyline, isWithin: tolerance, ofSegment: a, b)
         case .stamp:
             return Geometry.distance(from: origin, toSegment: a, b) <= width.stampRadius + 5 || filled(stampPointerPolygon)
@@ -306,7 +307,7 @@ public struct Figure: Identifiable, Equatable, Sendable {
         case .stamp:
             let r = width.stampRadius * (stampHasPointer ? 1.8 : 1)
             return [(.a, CGPoint(x: origin.x + cos(stampAngle) * r, y: origin.y + sin(stampAngle) * r))]
-        case .rectangle, .diamond, .oval, .text:
+        case .rectangle, .diamond, .oval, .image, .text:
             let a = corner(.a), b = corner(.b), m = Constants.selectionMargin
             let dx = a.x <= b.x ? m : -m, dy = a.y <= b.y ? m : -m
             return [
@@ -374,8 +375,9 @@ public struct Figure: Identifiable, Equatable, Sendable {
             f.points[i] = lock ? Geometry.softSnap(from: points[1 - i], to: p) : p
         case .stamp:
             f.pointStamp(at: p)
-        case .rectangle, .diamond, .oval:
-            f.resizeBox(handle, to: p, lock: lock)
+        case .rectangle, .diamond, .oval, .image:
+            // A picture keeps its proportions unless ⇧ is held; shapes do the opposite.
+            f.resizeBox(handle, to: p, lock: lock != (kind == .image))
         case .text:
             f.resizeText(handle, to: p, measure: measure)
         default: break

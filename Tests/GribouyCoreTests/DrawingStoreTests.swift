@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import GribouyCore
 
@@ -38,6 +39,46 @@ import Testing
         #expect(other.load(display: "C-3").isEmpty)
         store.removeAll()
         #expect(store.load(display: "A-1").isEmpty)
+    }
+
+    static func png(_ w: Int, _ h: Int, gray: CGFloat = 0.5, type: String = "public.png") -> Data {
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(srgbRed: gray, green: 0.2, blue: 0.1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h / 2))
+        let data = NSMutableData(), destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
+    @Test func picturesAreKeptWhileTheyAreUsed() throws {
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800), images = store.folder.appending(path: "Images")
+        let a = try #require(FigureImage(data: Self.png(40, 20))), b = try #require(FigureImage(data: Self.png(40, 20, gray: 1)))
+        #expect(a != b && a.id.count == 64)
+        let engine = DrawingEngine(measure: fakeMeasure)
+        engine.insert(a, size: a.size, at: CGPoint(x: 100, y: 100), in: area)
+        engine.insert(b, size: b.size, at: CGPoint(x: 300, y: 100), in: area)
+        store.save(engine.figures, display: "A-1")
+        store.save([engine.figures[0]], display: "B-2")
+        #expect(same(engine.figures, store.load(display: "A-1")))
+        store.save([], display: "A-1")
+        store.removeUnusedImages()
+        store.finish()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: images.path) == [a.id])
+        #expect(store.load(display: "B-2").first?.image == a)
+        try Data("x".utf8).write(to: images.appending(path: a.id))
+        #expect(store.load(display: "B-2").isEmpty, "a damaged picture is left out")
+        store.removeAll()
+        store.finish()
+    }
+
+    @Test func largePicturesAreReduced() throws {
+        let big = try #require(FigureImage(data: Self.png(6000, 300)))
+        #expect(big.size == CGSize(width: 4096, height: 205))
+        #expect(FigureImage(data: big.data)?.id == big.id)
+        let tiff = try #require(FigureImage(data: Self.png(50, 50, type: "public.tiff")))
+        #expect(tiff.size == CGSize(width: 50, height: 50) && FigureImage(data: tiff.data) == tiff)
+        #expect(FigureImage(data: Data("not a picture".utf8)) == nil && FigureImage(data: Data()) == nil)
     }
 
     @Test func clearedDrawingsLeaveNoFile() {

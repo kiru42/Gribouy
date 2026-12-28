@@ -25,6 +25,7 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Remplir une forme | Un clic sur la forme, puis le bouton de remplissage : contour, semi-transparent ou plein |
 | Sélectionner plusieurs dessins | ⌘ glisser pour encadrer, ⇧ clic pour ajouter ou retirer, ⌘A pour tout prendre |
 | Sélectionner un trait à main levée | ⌘ clic |
+| Coller une image ou du texte d'une autre app | ⌘V. Une image se sélectionne par son bord ou avec ⌘ clic |
 | Annuler, rétablir | ⌘Z, ⇧⌘Z |
 | Barre d'outils, tableau blanc, tout effacer | ⌘T, ⌘E, ⌘K |
 | Capture, zoom | ⌃⌥P, ⌃⌥M, partout |

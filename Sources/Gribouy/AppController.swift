@@ -63,6 +63,9 @@ final class AppController: NSObject, CanvasDelegate {
     private var hintTimer: Timer?
     private var nextHintShowsLetters = true
     private var lastEscape: TimeInterval = 0
+    /// Replaced while testing, to leave what the user copied alone.
+    var pasteboard = NSPasteboard.general
+    private var copyCount = 0
     private var toolBeforeErasing: Tool?
     private var toolbarDrag: (mouse: CGPoint, origin: CGPoint)?
     private var settingsWindow: NSWindow?
@@ -149,6 +152,7 @@ final class AppController: NSObject, CanvasDelegate {
         commitText()
         model.save()
         saveDrawings()
+        store.removeUnusedImages()
         store.finish()
     }
 
@@ -734,9 +738,9 @@ final class AppController: NSObject, CanvasDelegate {
         case .thicker: model.prefs.widthIndex = min(WidthSpec.all.count - 1, p.widthIndex + 1)
         case .undo: engine.undo()
         case .redo: engine.redo()
-        case .copy: engine.copySelected()
-        case .cut: engine.copySelected(); engine.deleteSelected()
-        case .paste: engine.paste(at: mouseInCanvas)
+        case .copy: copySelection()
+        case .cut: copySelection(); engine.deleteSelected()
+        case .paste: paste()
         case .duplicate: engine.duplicateSelected()
         case .delete: engine.deleteSelected()
         case .selectAll: engine.selectAll()
@@ -754,6 +758,24 @@ final class AppController: NSObject, CanvasDelegate {
         case .closeWindow: setDrawing(false)
         }
         engineChanged()
+    }
+
+    private func copySelection() {
+        guard engine.hasSelection else { return }
+        engine.copySelected()
+        copyCount = pasteboard.changeCount
+    }
+
+    /// The last thing copied, here or in another app.
+    private func paste() {
+        if engine.hasCopy, copyCount == pasteboard.changeCount { engine.paste(at: mouseInCanvas); return }
+        switch Clipping.read(pasteboard) {
+        case .image(let image):
+            let k = screen.backingScaleFactor
+            engine.insert(image, size: CGSize(width: image.size.width / k, height: image.size.height / k), at: mouseInCanvas, in: usableArea)
+        case .text(let text): engine.insert(text: text, at: mouseInCanvas, in: usableArea)
+        case nil: engine.paste(at: mouseInCanvas)
+        }
     }
 
     private func escape() {

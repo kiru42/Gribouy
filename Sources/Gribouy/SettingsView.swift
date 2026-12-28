@@ -43,6 +43,7 @@ private struct ShortcutSettings: View {
                 fixed(tr("Straight line, regular shape", "Trait droit, forme régulière", "Línea recta, forma regular"), "⇧")
                 fixed(tr("Hold fading ink", "Retenir l'encre éphémère", "Retener la tinta efímera"), tr("Space", "Espace", "Espacio"))
                 fixed(tr("Select several drawings", "Sélectionner plusieurs dessins", "Seleccionar varios dibujos"), tr("⌘ drag, ⇧ click, ⌘A", "⌘ glisser, ⇧ clic, ⌘A", "⌘ arrastrar, ⇧ clic, ⌘A"))
+                fixed(tr("Paste a picture or some text", "Coller une image ou du texte", "Pegar una imagen o un texto"), "⌘V")
                 fixed(tr("Undo, redo", "Annuler, rétablir", "Deshacer, rehacer"), "⌘Z, ⇧⌘Z")
                 fixed(tr("Leave drawing", "Quitter le dessin", "Salir del dibujo"), tr("Esc twice", "Échap deux fois", "Esc dos veces"))
             }

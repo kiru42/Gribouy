@@ -35,6 +35,7 @@ extension Tool {
         case .highlighter: tr("Highlighter", "Surligneur", "Marcador")
         case .laser: tr("Laser", "Laser", "Láser")
         case .eraser: tr("Eraser", "Gomme", "Borrador")
+        case .image: "Image"
         }
     }
 
@@ -54,6 +55,7 @@ extension Tool {
         case .highlighter: "highlighter"
         case .laser: "laser.burst"
         case .eraser: "eraser.fill"
+        case .image: "photo"
         }
     }
 
@@ -68,7 +70,7 @@ extension Tool {
         case .rectangle: "R"
         case .diamond: "D"
         case .oval: "O"
-        case .line: nil
+        case .line, .image: nil
         case .stamp: "S"
         case .text: "T"
         case .highlighter: "H"
