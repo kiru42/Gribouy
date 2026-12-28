@@ -81,6 +81,27 @@ import Testing
         #expect(FigureImage(data: Data("not a picture".utf8)) == nil && FigureImage(data: Data()) == nil)
     }
 
+    @Test func pagesAreCounted() {
+        #expect(store.pageCount(display: "A-1") == 0)
+        store.save(figures, display: "A-1")
+        store.save(figures, display: BoardPages.key(display: "A-1", page: 0))
+        store.save([], display: BoardPages.key(display: "A-1", page: 1))
+        store.save(figures, display: BoardPages.key(display: "A-1", page: 2))
+        store.save(figures, display: BoardPages.key(display: "B-2", page: 6))
+        #expect(store.pageCount(display: "A-1") == 3 && store.pageCount(display: "B-2") == 7 && store.pageCount(display: "A") == 0)
+        store.removeAll()
+        store.finish()
+    }
+
+    @Test func pagesComeAndGo() {
+        var pages = BoardPages(count: 0)
+        #expect(pages.count == 1 && !pages.next(isBlank: true) && !pages.previous(isBlank: true))
+        #expect(pages.next(isBlank: false) && pages.current == 1 && pages.count == 2)
+        #expect(pages.next(isBlank: false) && pages.previous(isBlank: true) && pages.current == 1 && pages.count == 2)
+        #expect(pages.previous(isBlank: false) && pages.current == 0 && pages.count == 2)
+        #expect(pages.next(isBlank: true) && pages.count == 2, "a blank page in the middle can be passed")
+    }
+
     @Test func clearedDrawingsLeaveNoFile() {
         store.save(figures, display: "A-1")
         store.save([], display: "A-1")

@@ -423,6 +423,27 @@ private struct EdgeIcon: View {
     }
 }
 
+/// Goes from one page to the next; a new one comes after the last.
+private struct BoardPager: View {
+    let app: AppController
+
+    var body: some View {
+        let pages = app.model.boardPages, isBlank = app.model.isPageBlank
+        HStack(spacing: 0) {
+            button("chevron.left", tr("Previous page", "Page précédente", "Página anterior"), "⇞", isEnabled: pages.current > 0) { app.turnPage(forward: false) }
+            Text("\(pages.current + 1) / \(pages.count)").font(.system(size: 12, weight: .medium)).monospacedDigit().fixedSize().padding(.horizontal, 4)
+                .accessibilityLabel(tr("Page \(pages.current + 1) of \(pages.count)", "Page \(pages.current + 1) sur \(pages.count)", "Página \(pages.current + 1) de \(pages.count)"))
+            button(pages.isLast ? "plus" : "chevron.right", pages.isLast ? tr("New page", "Nouvelle page", "Página nueva") : tr("Next page", "Page suivante", "Página siguiente"), "⇟", isEnabled: pages.hasNext(isBlank: isBlank)) { app.turnPage(forward: true) }
+        }
+        .toolbarSurface(8)
+    }
+
+    private func button(_ symbol: String, _ title: String, _ key: String, isEnabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
+            .buttonStyle(ItemStyle()).disabled(!isEnabled).help(hint(title, key)).accessibilityLabel(title)
+    }
+}
+
 /// The settings of the whiteboard, opened from its corner.
 struct BoardPanel: View {
     let app: AppController
@@ -430,9 +451,12 @@ struct BoardPanel: View {
     var body: some View {
         @Bindable var model = app.model
         VStack(alignment: .trailing, spacing: 6) {
-            Button { model.isBoardPanelOpen.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 14)) }
-                .buttonStyle(ItemStyle(isActive: model.isBoardPanelOpen)).toolbarSurface(8)
+            HStack(spacing: 6) {
+                BoardPager(app: app)
+                Button { model.isBoardPanelOpen.toggle() } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 14)) }
+                    .buttonStyle(ItemStyle(isActive: model.isBoardPanelOpen)).toolbarSurface(8)
                 .help(tr("Whiteboard settings", "Réglages du tableau blanc", "Ajustes de la pizarra")).accessibilityLabel(tr("Whiteboard settings", "Réglages du tableau blanc", "Ajustes de la pizarra"))
+            }
             if model.isBoardPanelOpen {
                 VStack(alignment: .leading, spacing: 10) {
                     row(tr("Theme", "Thème", "Tema")) {
@@ -462,6 +486,7 @@ struct BoardPanel: View {
                             preset(tr("Right half", "Moitié droite", "Mitad derecha"), CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
                         }
                     }
+                    Button(tr("Export as a PDF", "Exporter en PDF", "Exportar en PDF")) { app.exportPages() }
                 }
                 .padding(12).frame(width: 236).toolbarSurface()
             }

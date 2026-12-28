@@ -45,9 +45,12 @@ final class AppController: NSObject, CanvasDelegate {
     private var screen: NSScreen = NSScreen.main ?? NSScreen.screens.first ?? NSScreen()
     private var documents: [String: DrawingDocument] = [:]
     private var documentDisplay = ""
+    /// Whose drawings the engine has: those over the apps, or one page of the whiteboard.
+    private var documentKey = ""
+    private var pages: [String: BoardPages] = [:]
     private var stashedDocument: DrawingDocument?
     private let store: DrawingStore
-    /// What the store has for each display.
+    /// What the store has under each name.
     private var savedFigures: [String: [Figure]] = [:]
     private var saveTimer: Timer?
     private var zoomIndex = Constants.initialZoomIndex
@@ -180,17 +183,17 @@ final class AppController: NSObject, CanvasDelegate {
         }
         var current = documents.mapValues(\.figures)
         // While zooming, the engine holds the drawings made on the zoomed picture.
-        if !documentDisplay.isEmpty { current[documentDisplay] = stashedDocument?.figures ?? engine.figures }
-        for (display, figures) in current where figures != savedFigures[display] ?? [] {
-            store.save(figures, display: display)
-            savedFigures[display] = figures
+        if !documentKey.isEmpty { current[documentKey] = stashedDocument?.figures ?? engine.figures }
+        for (key, figures) in current where figures != savedFigures[key] ?? [] {
+            store.save(figures, display: key)
+            savedFigures[key] = figures
         }
     }
 
-    private func savedDocument(_ display: String) -> DrawingDocument {
+    private func savedDocument(_ key: String) -> DrawingDocument {
         guard !model.prefs.clearsOnHide else { return DrawingDocument() }
-        let figures = store.load(display: display)
-        savedFigures[display] = figures
+        let figures = store.load(display: key)
+        savedFigures[key] = figures
         return DrawingDocument(figures: figures)
     }
 
@@ -203,6 +206,7 @@ final class AppController: NSObject, CanvasDelegate {
         if p.showsBoard != old.showsBoard, !p.showsBoard { model.isBoardPanelOpen = false; model.isBoardResizing = false }
         applyPreferences()
         if p.palette != old.palette { redrawAll() }
+        if p.showsBoard != old.showsBoard, !documentKey.isEmpty { showDrawings() }
         if p.lockedDisplay != old.lockedDisplay, isVisible { place(on: preferredScreen()) }
         if p.clearsOnHide != old.clearsOnHide { saveDrawings() }
         if p.alwaysOn != old.alwaysOn, !isDrawing { updatePointerMode() }
@@ -289,7 +293,11 @@ final class AppController: NSObject, CanvasDelegate {
             model.slide = .main
             model.hintsShowLetters = nil
             engine.deselect()
-            if model.prefs.clearsOnHide { _ = engine.exchangeDocument(DrawingDocument()) }
+            if model.prefs.clearsOnHide {
+                _ = engine.exchangeDocument(DrawingDocument())
+                (documents, pages) = ([:], [:])
+                documentKey = ""
+            }
             isDrawing = false
             NSEvent.isMouseCoalescingEnabled = true
             panel.takesKeyboard = false
@@ -342,17 +350,40 @@ final class AppController: NSObject, CanvasDelegate {
     private func place(on newScreen: NSScreen) {
         screen = newScreen
         let id = newScreen.uuid
-        if id != documentDisplay {
+        if id != documentDisplay || documentKey.isEmpty {
             finishGesture()
             exitZoom()
-            let previous = engine.exchangeDocument(documents[id] ?? savedDocument(id))
-            if !documentDisplay.isEmpty { documents[documentDisplay] = previous }
-            documents[id] = nil
             documentDisplay = id
+            showDrawings()
         }
         if panel.frame != newScreen.frame { panel.setFrame(newScreen.frame, display: true) }
         layoutControls()
         restartDisplayLink()
+    }
+
+    private var boardPages: BoardPages {
+        get { pages[documentDisplay] ?? BoardPages(count: model.prefs.clearsOnHide ? 1 : store.pageCount(display: documentDisplay)) }
+        set { pages[documentDisplay] = newValue }
+    }
+
+    /// Gives the engine the drawings that go with this screen, and with the whiteboard page if there is one.
+    private func showDrawings() {
+        finishGesture()
+        exitZoom()
+        let pages = boardPages
+        boardPages = pages
+        let key = model.prefs.showsBoard ? BoardPages.key(display: documentDisplay, page: pages.current) : documentDisplay
+        if key != documentKey {
+            let previous = engine.exchangeDocument(documents[key] ?? savedDocument(key))
+            if !documentKey.isEmpty { documents[documentKey] = previous }
+            documents[key] = nil
+            documentKey = key
+        }
+        model.boardPages = pages
+        engineChanged()
+        updateCursor()
+        // SwiftUI updates on the next pass; its size is only right after that.
+        DispatchQueue.main.async { [weak self] in self?.layoutBoard() }
     }
 
     @objc private func screensChanged() {
@@ -457,6 +488,7 @@ final class AppController: NSObject, CanvasDelegate {
             DispatchQueue.main.async { [weak self] in self?.layoutFigureBar() }
         }
         if model.canUndo != engine.canUndo { model.canUndo = engine.canUndo }
+        if model.isPageBlank != engine.figures.isEmpty { model.isPageBlank = engine.figures.isEmpty }
         layoutFigureBar()
         updateTicking()
         if renderer.cachedCount > engine.figures.count + 60 { renderer.trimCache(keeping: Set((engine.figures + engine.fadeFigures).map(\.id))) }
@@ -754,6 +786,8 @@ final class AppController: NSObject, CanvasDelegate {
         case .screenshot: takeScreenshot()
         case .zoom: toggleZoom()
         case .spotlight: toggleSpotlight()
+        case .previousPage: turnPage(forward: false)
+        case .nextPage: turnPage(forward: true)
         case .quit: quit()
         case .closeWindow: setDrawing(false)
         }
@@ -912,6 +946,40 @@ final class AppController: NSObject, CanvasDelegate {
     func toggleBoard() {
         model.prefs.showsBoard.toggle()
         if model.prefs.showsBoard { setDrawing(true) }
+    }
+
+    func turnPage(forward: Bool) {
+        guard model.prefs.showsBoard, zoom == .off, !engine.isBusy else { return }
+        commitText()
+        let isBlank = engine.figures.isEmpty
+        var pages = boardPages
+        guard forward ? pages.next(isBlank: isBlank) : pages.previous(isBlank: isBlank) else { return }
+        boardPages = pages
+        showDrawings()
+    }
+
+    /// Every page that has something on it, in the folder of the screenshots.
+    func exportPages() {
+        commitText()
+        guard !documentDisplay.isEmpty else { return }
+        let sheets = (0..<boardPages.count).map { page in
+            let key = BoardPages.key(display: documentDisplay, page: page)
+            return key == documentKey ? stashedDocument?.figures ?? engine.figures : (documents[key] ?? savedDocument(key)).figures
+        }.filter { !$0.isEmpty }
+        let target = isDrawing ? screen : preferredScreen()
+        guard !sheets.isEmpty else { toast.show(tr("The whiteboard is blank", "Le tableau blanc est vide", "La pizarra está vacía"), on: target); return }
+        do {
+            guard let data = renderer.pdf(of: sheets, board: BoardLayout.frame(model.prefs, in: usableArea).integral, screen: CGRect(origin: .zero, size: screen.frame.size), style: BoardStyle(model.prefs)) else { throw CocoaError(.fileWriteUnknown) }
+            let url = try ScreenCapture.save(data, type: "pdf", in: screenshotFolder)
+            toast.show(tr("Whiteboard saved as a PDF", "Tableau blanc enregistré en PDF", "Pizarra guardada en PDF"), button: tr("Show", "Afficher", "Mostrar"), on: target) { self.reveal(url) }
+        } catch {
+            toast.show(tr("The export failed: ", "L'export a échoué : ", "Error al exportar: ") + error.localizedDescription, on: target)
+        }
+    }
+
+    private func reveal(_ url: URL) {
+        setDrawing(false)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     func toggleBoardResizing() { setBoardResizing(!model.isBoardResizing) }
@@ -1128,9 +1196,7 @@ final class AppController: NSObject, CanvasDelegate {
         case .save: tr("Picture saved", "Image enregistrée", "Imagen guardada")
         }
         toast.show(text, button: url == nil ? nil : tr("Show", "Afficher", "Mostrar"), on: screen) {
-            guard let url else { return }
-            self.setDrawing(false)
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            if let url { self.reveal(url) }
         }
     }
 

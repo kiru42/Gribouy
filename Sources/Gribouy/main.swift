@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, tr("Capture the Screen", "Capturer l'écran", "Capturar la pantalla"), p.screenshotShortcut) { $0.takeScreenshot() }
         add(menu, tr("Export the Drawings Alone", "Exporter le dessin seul", "Exportar solo el dibujo"), nil) { $0.exportDrawings() }
         menu.items.last?.isEnabled = app.hasDrawings
+        add(menu, tr("Export the Whiteboard as a PDF", "Exporter le tableau blanc en PDF", "Exportar la pizarra en PDF"), nil) { $0.exportPages() }
         add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom", "Salir del zoom") : tr("Zoom", "Zoomer", "Zoom"), p.zoomShortcut) { $0.toggleZoom() }
         add(menu, tr("Spotlight", "Projecteur", "Foco"), p.spotlightShortcut, isOn: app.model.isSpotlightOn) { $0.toggleSpotlight() }
         menu.addItem(.separator())

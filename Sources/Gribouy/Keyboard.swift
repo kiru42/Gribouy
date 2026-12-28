@@ -8,7 +8,7 @@ enum Keyboard {
 
     static let topRowDigits: [UInt16: String] = [18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0"]
     private static let special: [UInt16: String] = [
-        123: Key.left, 124: Key.right, 125: Key.down, 126: Key.up, 51: Key.delete, 117: Key.delete,
+        123: Key.left, 124: Key.right, 125: Key.down, 126: Key.up, 116: Key.pageUp, 121: Key.pageDown, 51: Key.delete, 117: Key.delete,
         36: Key.enter, 76: Key.enter, 53: Key.escape, 49: Key.space, 33: "[", 30: "]",
     ]
 

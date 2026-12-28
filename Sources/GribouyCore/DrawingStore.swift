@@ -64,6 +64,15 @@ public final class DrawingStore: Sendable {
         }
     }
 
+    /// How many whiteboard pages were saved for a display, blank ones in between included.
+    public func pageCount(display: String) -> Int {
+        queue.sync {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+            let prefix = url(display + "-board-").deletingPathExtension().lastPathComponent
+            return names.compactMap { $0.hasPrefix(prefix) && $0.hasSuffix(".json") ? Int($0.dropFirst(prefix.count).dropLast(5)) : nil }.filter { (1...10_000).contains($0) }.max() ?? 0
+        }
+    }
+
     public func removeAll() {
         queue.async { [self] in try? FileManager.default.removeItem(at: folder) }
     }

@@ -29,12 +29,15 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Annuler, rétablir | ⌘Z, ⇧⌘Z |
 | Barre d'outils, tableau blanc, tout effacer | ⌘T, ⌘E, ⌘K |
 | Capture, zoom | ⌃⌥P, ⌃⌥M, partout |
+| Pages du tableau blanc | ⇞ et ⇟ (fn ↑ et fn ↓), ou les flèches en haut du tableau |
 | Projecteur autour du pointeur | ⌃⌥L, partout. Molette pour la taille, Échap pour quitter |
 | Pendant la capture | Tracer une zone, cliquer pour tout l'écran, Échap pour annuler |
 | Réglages | ⌘, |
 | Quitter le dessin | Échap deux fois, ou clic droit |
 
 La capture et le zoom demandent l'autorisation « Enregistrement de l'écran ». L'app n'envoie aucune donnée.
+
+Le tableau blanc a ses propres dessins, séparés de ceux faits par-dessus les apps, et s'exporte en PDF depuis le menu.
 
 Vos dessins sont gardés sur votre Mac, dans `~/Library/Application Support/Gribouy`, et reviennent à l'ouverture de l'app. Pour ne rien garder, cochez « Effacer les dessins en quittant » dans les réglages.
 

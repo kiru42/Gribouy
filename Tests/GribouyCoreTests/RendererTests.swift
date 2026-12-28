@@ -107,6 +107,19 @@ struct RendererTests {
         #expect(Renderer().image(of: figures, in: CGRect(x: 9000, y: 9000, width: 10, height: 10), scale: 2) == nil)
     }
 
+    @Test func pagesBecomeAPDF() throws {
+        let figures = Self.sample(), screen = CGRect(x: 0, y: 0, width: 1400, height: 840), board = CGRect(x: 100, y: 50, width: 1200, height: 700)
+        var p = Preferences()
+        p.boardPattern = .grid
+        let data = try #require(Renderer().pdf(of: [figures, [figures[3]], figures], board: board, screen: screen, style: BoardStyle(p)))
+        let document = try #require(CGPDFDocument(CGDataProvider(data: data as CFData)!))
+        #expect(document.numberOfPages == 3)
+        let page = try #require(document.page(at: 1)), box = page.getBoxRect(.mediaBox)
+        #expect(box.width >= board.width && box.height >= board.height && box.width <= screen.width && box.height <= screen.height)
+        if let path = ProcessInfo.processInfo.environment["GRIBOUY_SNAPSHOT"] { try data.write(to: URL(fileURLWithPath: path + ".pdf")) }
+        #expect(Renderer().pdf(of: [], board: board, screen: screen, style: BoardStyle(p)) == nil)
+    }
+
     @Test func cacheIsTrimmed() {
         let renderer = Renderer(), ctx = Self.context(100, 100)
         let figures = Self.sample()

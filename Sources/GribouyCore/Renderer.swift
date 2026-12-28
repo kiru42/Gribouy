@@ -181,7 +181,9 @@ public final class Renderer {
         ctx.addPath(figure.boxPath)
         if figure.isRainbow, !erased {
             ctx.clip()
-            gradient(from: figure.origin, to: figure.end, hue: figure.hue, scale: 1, alpha: alpha, in: ctx)
+            // PDF ignores the opacity of the gradient's own colors.
+            ctx.setAlpha(alpha)
+            gradient(from: figure.origin, to: figure.end, hue: figure.hue, scale: 1, alpha: 1, in: ctx)
         } else {
             ctx.setFillColor(color.copy(alpha: alpha) ?? color)
             ctx.fillPath()
