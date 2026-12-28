@@ -372,6 +372,8 @@ final class SelfTest {
             app.model.isBoardPanelOpen = true
             var views = (0..<4).map { ("settings-\($0)", AnyView(SettingsView(app: app, tab: $0))) }
             views.append(("board", AnyView(BoardPanel(app: app).padding())))
+            app.model.selection = Figure(kind: .rectangle, points: [.zero, CGPoint(x: 9, y: 9)])
+            views.append(("figure-fill", AnyView(FigureBar(app: app, menu: .fill).frame(width: 420, height: 100))))
             for scheme in [ColorScheme.light, .dark] {
                 views.append(("welcome-\(scheme)", AnyView(WelcomeView(app: app).padding(24).background(scheme == .dark ? Color(white: 0.25) : Color(red: 0.75, green: 0.84, blue: 0.93)).environment(\.colorScheme, scheme))))
             }

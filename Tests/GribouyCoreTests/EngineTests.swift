@@ -89,6 +89,24 @@ struct EngineTests {
         #expect(engine.figures.count == 3 && engine.erasing.isEmpty)
     }
 
+    @Test func filledShapesLetOneDrawOverThem() {
+        engine.drag(.rectangle, [pt(100, 100), pt(300, 300)])
+        engine.gesture([pt(200, 100)])
+        #expect(engine.selection != nil)
+        engine.setSelectedFill(.solid)
+        #expect(engine.figures[0].fill == .solid)
+        engine.undo()
+        #expect(engine.figures[0].fill == .none)
+        engine.drag(.eraser, [pt(200, 200), pt(210, 200)])
+        #expect(engine.figures.count == 1, "an outline is not erased from the inside")
+        engine.redo()
+        engine.drag(.brush, [pt(200, 200), pt(230, 230)])
+        #expect(engine.figures.count == 2 && engine.selection == nil)
+        engine.undo()
+        engine.drag(.eraser, [pt(200, 200), pt(210, 200)])
+        #expect(engine.figures.isEmpty)
+    }
+
     @Test func clickingAStrokeNeverSelectsIt() {
         engine.drag(.brush, [pt(0, 0), pt(100, 0)])
         engine.drag(.brush, [pt(50, 0), pt(50, 100)])

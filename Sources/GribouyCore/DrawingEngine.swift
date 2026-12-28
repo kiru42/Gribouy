@@ -375,7 +375,7 @@ public final class DrawingEngine {
     // MARK: Eraser
 
     private func erase(from a: CGPoint, to b: CGPoint) {
-        for figure in figures where !erasing.contains(figure.id) && figure.touches(segment: a, b) {
+        for figure in figures where !erasing.contains(figure.id) && figure.isErased(byMovingFrom: a, to: b) {
             erasing.insert(figure.id)
             onFiguresChanged(figure.paintedBounds)
         }
@@ -487,6 +487,7 @@ public final class DrawingEngine {
     public func setSelectedColor(_ index: Int) { updateSelected { $0.colorIndex = index.clamped(0, Palette.count - 1) } }
     public func setSelectedDash(_ dash: Dash) { updateSelected { $0.dash = dash } }
     public func setSelectedEdge(_ edge: Edge) { updateSelected { $0.edge = edge } }
+    public func setSelectedFill(_ fill: Fill) { updateSelected { $0.fill = fill } }
     public func setSelectedStampMark(_ mark: StampMark) { updateSelected { $0.stampMark = mark } }
     public func setSelectedWidth(_ index: Int) {
         updateSelected { f in

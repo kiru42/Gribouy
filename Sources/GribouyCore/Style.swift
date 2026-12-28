@@ -107,6 +107,7 @@ public struct WidthSpec: Sendable {
 
 public enum Constants {
     public static let highlighterAlpha: CGFloat = 0.35
+    public static let tintAlpha: CGFloat = 0.3
     public static let erasedAlpha: CGFloat = 0.5
     public static let erasedColor = RGB(0.827, 0.827, 0.827)
     public static let hueSpeed: CGFloat = 0.03

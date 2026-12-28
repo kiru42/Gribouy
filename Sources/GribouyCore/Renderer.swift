@@ -43,7 +43,7 @@ public final class Renderer {
         defer { ctx.restoreGState() }
 
         // These are painted in several passes: fade them as one piece.
-        let isLayered = figure.kind == .arrow || figure.kind == .stamp || (figure.kind.isFreehand && figure.isRainbow)
+        let isLayered = figure.kind == .arrow || figure.kind == .stamp || (figure.kind.isFreehand && figure.isRainbow) || (figure.kind.isBox && figure.fill != .none)
         var opacity = erased ? min(alpha, Constants.erasedAlpha) : alpha
         if figure.kind == .highlighter { opacity = min(opacity, Constants.highlighterAlpha) }
         let usesLayer = isLayered && opacity < 1
@@ -67,6 +67,7 @@ public final class Renderer {
             for (a, b) in figure.flatArrowSegments { ctx.move(to: a); ctx.addLine(to: b) }
             strokeShape(figure, ctx, color: color, erased: erased, alpha: opacity)
         case .rectangle, .diamond, .oval:
+            fillShape(figure, ctx, color: color, erased: erased)
             strokeSetup(figure, ctx)
             ctx.addPath(figure.boxPath)
             strokeShape(figure, ctx, color: color, erased: erased, alpha: opacity)
@@ -161,6 +162,21 @@ public final class Renderer {
         case .solid: break
         case .dashed: ctx.setLineDash(phase: 0, lengths: [width * 3, width * 2])
         case .dotted: ctx.setLineDash(phase: 0, lengths: [0, width * 2])
+        }
+    }
+
+    private func fillShape(_ figure: Figure, _ ctx: CGContext, color: CGColor, erased: Bool) {
+        guard figure.fill != .none else { return }
+        let alpha = figure.fill == .solid ? 1 : Constants.tintAlpha
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.addPath(figure.boxPath)
+        if figure.isRainbow, !erased {
+            ctx.clip()
+            gradient(from: figure.origin, to: figure.end, hue: figure.hue, scale: 1, alpha: alpha, in: ctx)
+        } else {
+            ctx.setFillColor(color.copy(alpha: alpha) ?? color)
+            ctx.fillPath()
         }
     }
 
