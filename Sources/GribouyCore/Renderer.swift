@@ -352,11 +352,31 @@ public final class Renderer {
         ctx.strokeEllipse(in: CGRect(origin: ripple.center, size: .zero).insetBy(dx: -50 * eased - line / 2, dy: -50 * eased - line / 2))
     }
 
+    /// Around several figures: one frame each, and one for all of them.
+    public func drawSelection(of figures: [Figure], in ctx: CGContext) {
+        let accent = RGB(0.424, 0.765, 0.886), margin = Constants.selectionMargin
+        ctx.setLineWidth(1)
+        ctx.setStrokeColor(accent.cgColor(alpha: 0.6))
+        for figure in figures { ctx.stroke(figure.bounds.insetBy(dx: -2, dy: -2)) }
+        ctx.setStrokeColor(accent.cgColor())
+        ctx.setLineWidth(1.5)
+        ctx.stroke(figures.reduce(CGRect.null) { $0.union($1.bounds) }.insetBy(dx: -margin, dy: -margin))
+    }
+
+    public func draw(selectionFrame frame: CGRect, in ctx: CGContext) {
+        let accent = RGB(0.424, 0.765, 0.886)
+        ctx.setFillColor(accent.cgColor(alpha: 0.15))
+        ctx.fill(frame)
+        ctx.setStrokeColor(accent.cgColor())
+        ctx.setLineWidth(1)
+        ctx.stroke(frame)
+    }
+
     public func drawSelection(of figure: Figure, hovered: Handle?, showsHandles: Bool = true, in ctx: CGContext) {
         let accent = RGB(0.424, 0.765, 0.886)
         ctx.setLineWidth(1)
         ctx.setStrokeColor(accent.cgColor())
-        if figure.kind.isBox || figure.kind == .text {
+        if figure.kind.isBox || figure.kind == .text || figure.kind.isFreehand {
             ctx.stroke(figure.bounds.insetBy(dx: -Constants.selectionMargin, dy: -Constants.selectionMargin))
         }
         if let bar = figure.autoResizeBar {

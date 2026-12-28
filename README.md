@@ -23,6 +23,8 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Choisir par numéro | 1 à 9 (rangée du haut, même en AZERTY) |
 | Trait droit, forme régulière | ⇧ |
 | Remplir une forme | Un clic sur la forme, puis le bouton de remplissage : contour, semi-transparent ou plein |
+| Sélectionner plusieurs dessins | ⌘ glisser pour encadrer, ⇧ clic pour ajouter ou retirer, ⌘A pour tout prendre |
+| Sélectionner un trait à main levée | ⌘ clic |
 | Annuler, rétablir | ⌘Z, ⇧⌘Z |
 | Barre d'outils, tableau blanc, tout effacer | ⌘T, ⌘E, ⌘K |
 | Capture, zoom | ⌃⌥P, ⌃⌥M, partout |

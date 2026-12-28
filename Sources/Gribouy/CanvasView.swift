@@ -40,7 +40,7 @@ class PaintView: NSView {
 }
 
 protocol CanvasDelegate: AnyObject {
-    func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, time: TimeInterval)
+    func canvasPointerDown(at p: CGPoint, pressure: CGFloat?, erases: Bool, flags: NSEvent.ModifierFlags, time: TimeInterval)
     func canvasPointerDragged(to p: CGPoint, pressure: CGFloat?, shift: Bool, time: TimeInterval)
     func canvasPointerUp(at p: CGPoint, time: TimeInterval)
     func canvasPointerMoved(to p: CGPoint)
@@ -90,7 +90,7 @@ final class CanvasView: NSView {
         // A second button pressed during a gesture must not restart it.
         guard button == nil else { return }
         button = event.buttonNumber
-        delegate?.canvasPointerDown(at: point(event), pressure: pressure(event), erases: erases, time: event.timestamp)
+        delegate?.canvasPointerDown(at: point(event), pressure: pressure(event), erases: erases, flags: event.modifierFlags, time: event.timestamp)
     }
 
     private func dragged(_ event: NSEvent) {

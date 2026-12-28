@@ -239,10 +239,19 @@ public struct Figure: Identifiable, Equatable, Sendable {
 
     /// True when the pointer is anywhere over an already selected figure.
     public func isOver(_ p: CGPoint) -> Bool {
-        isHit(at: p) || covers(p)
+        touches(segment: p, p) || covers(p)
     }
 
     private func covers(_ p: CGPoint) -> Bool { kind.isBox && Geometry.polygon(boxPolyline, contains: p) }
+
+    /// True when a selection frame reaches the figure.
+    public func isInside(frame: CGRect) -> Bool {
+        if frame.contains(bounds) { return true }
+        guard paintedBounds.intersects(frame) else { return false }
+        let a = CGPoint(x: frame.minX, y: frame.minY), b = CGPoint(x: frame.maxX, y: frame.minY)
+        let c = CGPoint(x: frame.maxX, y: frame.maxY), d = CGPoint(x: frame.minX, y: frame.maxY)
+        return points.contains(where: frame.contains) && !kind.isBox || [(a, b), (b, c), (c, d), (d, a)].contains { touches(segment: $0, $1) }
+    }
 
     /// The eraser also takes a filled shape from the inside. A click does not pick it up there,
     /// so that one can draw over it.

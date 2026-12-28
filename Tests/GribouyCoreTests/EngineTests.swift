@@ -92,7 +92,7 @@ struct EngineTests {
     @Test func filledShapesLetOneDrawOverThem() {
         engine.drag(.rectangle, [pt(100, 100), pt(300, 300)])
         engine.gesture([pt(200, 100)])
-        #expect(engine.selection != nil)
+        #expect(engine.hasSelection)
         engine.setSelectedFill(.solid)
         #expect(engine.figures[0].fill == .solid)
         engine.undo()
@@ -101,7 +101,7 @@ struct EngineTests {
         #expect(engine.figures.count == 1, "an outline is not erased from the inside")
         engine.redo()
         engine.drag(.brush, [pt(200, 200), pt(230, 230)])
-        #expect(engine.figures.count == 2 && engine.selection == nil)
+        #expect(engine.figures.count == 2 && !engine.hasSelection)
         engine.undo()
         engine.drag(.eraser, [pt(200, 200), pt(210, 200)])
         #expect(engine.figures.isEmpty)
@@ -132,16 +132,75 @@ struct EngineTests {
         #expect(engine.selectedFigure?.stampNumber == 2)
     }
 
+    @Test func severalFiguresChangeTogether() {
+        engine.drag(.rectangle, [pt(100, 100), pt(200, 200)])
+        engine.drag(.oval, [pt(300, 100), pt(400, 200)])
+        engine.drag(.brush, [pt(500, 100), pt(550, 150), pt(600, 200)])
+        let drawn = engine.figures, width = CGFloat(500)
+        engine.selectAll()
+        #expect(engine.selectedIDs.count == 3 && engine.selectedFigure == nil && engine.selectedBounds.width == width)
+        // Between the figures, but inside their common frame.
+        engine.gesture([pt(250, 150), pt(250, 180), pt(270, 200)])
+        #expect(engine.figures.map(\.bounds) == drawn.map { $0.bounds.offsetBy(dx: 20, dy: 50) })
+        engine.undo()
+        #expect(engine.figures == drawn, "one undo for all")
+        engine.selectAll()
+        engine.setSelectedColor(4)
+        #expect(engine.figures.allSatisfy { $0.colorIndex == 4 })
+        engine.undo()
+        #expect(engine.figures == drawn)
+        engine.selectAll()
+        engine.duplicateSelected()
+        #expect(engine.figures.count == 6 && engine.selectedIDs == Set(engine.figures.suffix(3).map(\.id)))
+        engine.copySelected()
+        engine.deleteSelected()
+        #expect(engine.figures == drawn && !engine.hasSelection)
+        engine.paste(at: pt(1000, 1000))
+        #expect(engine.figures.count == 6 && engine.selectedBounds.midX == 1000 && engine.selectedBounds.midY == 1000)
+        engine.undo()
+        #expect(engine.figures == drawn)
+    }
+
+    @Test func framesAndClicksChooseFigures() {
+        engine.drag(.rectangle, [pt(100, 100), pt(200, 200)])
+        engine.drag(.oval, [pt(300, 100), pt(400, 200)])
+        engine.drag(.brush, [pt(500, 100), pt(550, 150), pt(600, 200)])
+        let ids = engine.figures.map(\.id)
+        func frame(_ a: CGPoint, _ b: CGPoint, adds: Bool = false) {
+            engine.pointerDown(at: a, adds: adds, frames: true, time: 0)
+            engine.pointerDragged(to: b, time: 0)
+            engine.pointerUp(at: b, time: 0)
+        }
+        func click(_ p: CGPoint) { engine.pointerDown(at: p, adds: true, time: 0); engine.pointerUp(at: p, time: 0) }
+        frame(pt(50, 50), pt(320, 150))
+        #expect(engine.selectedIDs == [ids[0], ids[1]] && engine.selectionFrame == nil)
+        frame(pt(590, 250), pt(560, 90), adds: true)
+        #expect(engine.selectedIDs == Set(ids))
+        click(pt(100, 150))
+        #expect(engine.selectedIDs == [ids[1], ids[2]])
+        click(pt(100, 150))
+        #expect(engine.selectedIDs == Set(ids))
+        frame(pt(130, 130), pt(170, 170))
+        #expect(!engine.hasSelection, "inside an outline there is nothing to select")
+        frame(pt(550, 150), pt(550, 150))
+        #expect(engine.selectedIDs == [ids[2]], "a click with ⌘ picks a stroke")
+        engine.gesture([pt(550, 150), pt(550, 160)])
+        #expect(engine.figures.count == 3 && engine.figures[2].points[0] == pt(500, 110))
+        engine.pointerDown(at: pt(800, 800), time: 0)
+        #expect(!engine.hasSelection)
+        engine.cancelInteraction()
+    }
+
     @Test func clickingAStrokeNeverSelectsIt() {
         engine.drag(.brush, [pt(0, 0), pt(100, 0)])
         engine.drag(.brush, [pt(50, 0), pt(50, 100)])
-        #expect(engine.figures.count == 2 && engine.selection == nil)
+        #expect(engine.figures.count == 2 && !engine.hasSelection)
     }
 
     @Test func resizeKeepsTheGrabbedOffsetAndTheOppositeCorner() {
         engine.drag(.rectangle, [pt(100, 100), pt(200, 200)])
         engine.gesture([pt(150, 100), pt(150, 100)])
-        #expect(engine.selection != nil)
+        #expect(engine.hasSelection)
         engine.gesture([pt(207, 207), pt(257, 307)])
         #expect(engine.figures[0].points == [pt(100, 100), pt(250, 300)])
         #expect(abs(engine.figures[0].ratio - 0.75) < 0.001)
@@ -247,7 +306,7 @@ struct EngineTests {
             time += .random(in: 0...0.2, using: &random)
             switch Int.random(in: 0..<30, using: &random) {
             case 0...2: engine.select(tool: Tool.allCases.randomElement(using: &random)!)
-            case 3...6: engine.pointerDown(at: point(), pressure: Bool.random(using: &random) ? .random(in: -1...2, using: &random) : nil, time: time)
+            case 3...6: engine.pointerDown(at: point(), pressure: Bool.random(using: &random) ? .random(in: -1...2, using: &random) : nil, adds: Int.random(in: 0..<3, using: &random) == 0, frames: Int.random(in: 0..<4, using: &random) == 0, time: time)
             case 7...15: engine.pointerDragged(to: point(), pressure: Bool.random(using: &random) ? 0.7 : nil, shift: .random(using: &random), time: time)
             case 16...18: engine.pointerUp(at: point(), time: time)
             case 19: engine.undo()
@@ -256,7 +315,7 @@ struct EngineTests {
             case 22: engine.duplicateSelected()
             case 23: engine.setSelectedWidth(.random(in: -3...9, using: &random)); engine.setSelectedColor(.random(in: -3...9, using: &random))
                 engine.stampMark = StampMark.allCases.randomElement(using: &random)!; engine.setSelectedStampMark(engine.stampMark)
-            case 24: engine.editSelectedText()
+            case 24: if step % 2 == 0 { engine.selectAll() } else { engine.editSelectedText() }
             case 25: engine.commitText(["", "a", "deux mots", "Un texte bien plus long\nsur deux lignes"].randomElement(using: &random)!)
             case 26: engine.setFadePaused(.random(using: &random), time: time)
             case 27: engine.colorIndex = .random(in: -2...9, using: &random); engine.widthIndex = .random(in: -2...9, using: &random)
@@ -266,13 +325,15 @@ struct EngineTests {
             _ = engine.pointerMoved(to: point())
             #expect(!engine.figures.contains { !$0.isValid })
             let ids = Set(engine.figures.map(\.id))
-            #expect(ids.count == engine.figures.count)
+            #expect(ids.count == engine.figures.count && engine.selectedIDs.isSubset(of: ids))
             if step % 20 == 0 {
                 for f in engine.figures + engine.fadeFigures { renderer.draw(f, in: ctx, alpha: engine.fadeAlpha, erased: engine.erasing.contains(f.id)) }
                 if let draft = engine.draft { renderer.draw(draft, in: ctx) }
                 for laser in engine.lasers { renderer.draw(laser: laser, in: ctx) }
                 if let trail = engine.eraserTrail { renderer.draw(eraserTrail: trail, in: ctx) }
                 for ripple in engine.ripples { renderer.draw(ripple: ripple, at: time, in: ctx) }
+                renderer.drawSelection(of: engine.selectedFigures, in: ctx)
+                if let frame = engine.selectionFrame { renderer.draw(selectionFrame: frame, in: ctx) }
                 if let f = engine.selectedFigure { renderer.drawSelection(of: f, hovered: engine.hoveredHandle, in: ctx) }
             }
         }
