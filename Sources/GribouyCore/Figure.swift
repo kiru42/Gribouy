@@ -3,6 +3,8 @@ import Foundation
 
 public enum Dash: Int, Codable, CaseIterable, Sendable { case solid, dashed, dotted }
 public enum Edge: Int, Codable, CaseIterable, Sendable { case sharp, round }
+/// The inside of a rectangle, a diamond or an oval. `solid` hides what is below.
+public enum Fill: Int, Codable, CaseIterable, Sendable { case none, tint, solid }
 public enum StampMark: String, Codable, CaseIterable, Sendable { case cross, exclamation, question, check }
 
 public enum Handle: Sendable, Equatable, CaseIterable {
@@ -27,6 +29,7 @@ public struct Figure: Identifiable, Equatable, Sendable {
     public var ratio: CGFloat = 1
     public var dash: Dash = .solid
     public var edge: Edge = .round
+    public var fill: Fill = .none
     public var stampAngle: CGFloat = 0
     public var stampHasPointer = false
     public var stampMark: StampMark = .cross
@@ -232,10 +235,18 @@ public struct Figure: Identifiable, Equatable, Sendable {
 
     /// True when the pointer is anywhere over an already selected figure.
     public func isOver(_ p: CGPoint) -> Bool {
-        kind.isBox ? isHit(at: p) || Geometry.polygon(boxPolyline, contains: p) : isHit(at: p)
+        isHit(at: p) || covers(p)
     }
 
-    /// True when the segment a-b touches the figure. Used by the eraser.
+    private func covers(_ p: CGPoint) -> Bool { kind.isBox && Geometry.polygon(boxPolyline, contains: p) }
+
+    /// The eraser also takes a filled shape from the inside. A click does not pick it up there,
+    /// so that one can draw over it.
+    public func isErased(byMovingFrom a: CGPoint, to b: CGPoint) -> Bool {
+        touches(segment: a, b) || (isValid && fill != .none && covers(b))
+    }
+
+    /// True when the segment a-b touches the figure. A filled shape counts as its outline only.
     public func touches(segment a: CGPoint, _ b: CGPoint) -> Bool {
         let reach = Geometry.boundingBox([a, b]).insetBy(dx: -1, dy: -1)
         guard isValid, paintedBounds.insetBy(dx: -8, dy: -8).intersects(reach) else { return false }

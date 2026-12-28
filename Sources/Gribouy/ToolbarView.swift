@@ -309,9 +309,9 @@ struct ToolbarView: View {
 
 /// Style of the selected figure.
 struct FigureBar: View {
-    enum Menu { case color, width, dash, edge, mark }
+    enum Menu { case color, width, fill, dash, edge, mark }
     let app: AppController
-    @State private var menu: Menu?
+    @State var menu: Menu?
 
     var body: some View {
         if let figure = app.model.selection {
@@ -319,6 +319,7 @@ struct FigureBar: View {
                 HStack(spacing: 4) {
                     toggle(.color, tr("Color", "Couleur", "Color")) { Swatch(index: figure.colorIndex, palette: app.model.palette) }
                     toggle(.width, tr("Size", "Épaisseur", "Grosor")) { WidthIcon(index: figure.widthIndex) }
+                    if figure.kind.isBox { toggle(.fill, tr("Fill", "Remplissage", "Relleno")) { FillIcon(fill: figure.fill) } }
                     if figure.kind.hasDash { toggle(.dash, tr("Line style", "Style de trait", "Estilo de línea")) { DashIcon(dash: figure.dash) } }
                     if figure.kind.hasEdge { toggle(.edge, tr("Corners", "Coins", "Esquinas")) { EdgeIcon(edge: figure.edge) } }
                     if figure.kind == .stamp { toggle(.mark, tr("Mark", "Symbole", "Símbolo")) { MarkIcon(mark: figure.stampMark) } }
@@ -343,6 +344,8 @@ struct FigureBar: View {
             ForEach(0..<Palette.count, id: \.self) { i in choice(Names.color(i), figure.colorIndex == i) { app.engine.setSelectedColor(i) } label: { Swatch(index: i, palette: app.model.palette) } }
         case .width:
             ForEach(WidthSpec.all.indices, id: \.self) { i in choice(Names.widths[i], figure.widthIndex == i) { app.engine.setSelectedWidth(i) } label: { WidthIcon(index: i) } }
+        case .fill:
+            ForEach(Fill.allCases, id: \.self) { f in choice([tr("Outline only", "Contour seul", "Solo contorno"), tr("Translucent", "Semi-transparent", "Translúcido"), tr("Solid, hides what is below", "Plein, cache ce qui est dessous", "Sólido, oculta lo que hay debajo")][f.rawValue], figure.fill == f) { app.engine.setSelectedFill(f) } label: { FillIcon(fill: f) } }
         case .dash:
             ForEach(Dash.allCases, id: \.self) { d in choice([tr("Solid", "Continu", "Continua"), tr("Dashed", "Tirets", "Discontinua"), tr("Dotted", "Pointillés", "Punteada")][d.rawValue], figure.dash == d) { app.engine.setSelectedDash(d) } label: { DashIcon(dash: d) } }
         case .edge:
@@ -396,6 +399,14 @@ private struct DashIcon: View {
         Path { $0.move(to: CGPoint(x: 0, y: 2)); $0.addLine(to: CGPoint(x: 18, y: 2)) }
             .stroke(.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: dash == .solid ? [] : dash == .dashed ? [4, 5] : [0.1, 4.4]))
             .frame(width: 18, height: 4)
+    }
+}
+
+private struct FillIcon: View {
+    let fill: Fill
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3).fill(.primary.opacity(fill == .none ? 0 : fill == .tint ? 0.35 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.primary, lineWidth: 1.8)).frame(width: 18, height: 14)
     }
 }
 

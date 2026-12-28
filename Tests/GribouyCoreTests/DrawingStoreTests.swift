@@ -15,6 +15,7 @@ import Testing
             var f = Figure(kind: kind, points: (0..<n).map { CGPoint(x: Double($0 * 7) + 0.25, y: Double(i * 40) - 0.5) }, colorIndex: i % Palette.count, widthIndex: i % 5, hue: 123.456)
             if kind == .pen { f.pressures = (0..<n).map { Double($0) / 40 } }
             (f.dash, f.edge, f.ratio, f.stampAngle, f.stampHasPointer, f.stampMark) = (.dotted, .sharp, 1.5, -0.75, true, .check)
+            if kind.isBox { f.fill = .solid }
             if kind == .text { (f.text, f.textSize, f.scale, f.autoResize) = ("Été 🎨\nà la plage", CGSize(width: 120.5, height: 80), 1.25, false) }
             f.freeze()
             return f
@@ -64,7 +65,7 @@ import Testing
         let good = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let list = try #require(good["figures"] as? [[String: Any]])
         let changes: [(String, Any)] = [("kind", "eraser"), ("kind", "spray"), ("points", [Double]()), ("points", [1, 2, 3]), ("points", "x"), ("scale", 0), ("scale", -3),
-                                        ("ratio", -1), ("text", 5), ("dash", 9), ("textSize", [-1, 5]), ("pressures", [0.5])]
+                                        ("ratio", -1), ("text", 5), ("dash", 9), ("fill", 9), ("textSize", [-1, 5]), ("pressures", [0.5])]
         for (key, value) in changes {
             var changed = list
             changed[1][key] = value

@@ -21,6 +21,11 @@ struct RendererTests {
                 f.edge = i == 4 ? .sharp : .round
                 figures.append(f)
             }
+            for (i, kind) in [Tool.rectangle, .diamond, .oval].enumerated() {
+                var f = Figure(kind: kind, points: [pt(1240 + CGFloat(i % 2) * 70, y + 100 + CGFloat(i / 2) * 60), pt(1290 + CGFloat(i % 2) * 70, y + 140 + CGFloat(i / 2) * 60)], colorIndex: color, hue: 80)
+                f.fill = i == 1 ? .solid : .tint
+                figures.append(f)
+            }
             for (i, mark) in StampMark.allCases.enumerated() {
                 var f = Figure(kind: .stamp, points: [pt(840 + CGFloat(i % 2) * 130, y + CGFloat(i / 2) * 110)], colorIndex: color, hue: 200)
                 f.stampMark = mark

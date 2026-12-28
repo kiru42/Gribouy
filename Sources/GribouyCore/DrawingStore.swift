@@ -68,7 +68,7 @@ private struct DrawingFile: Codable {
 
 extension Figure: Codable {
     private enum CodingKeys: String, CodingKey {
-        case kind, points, pressures, color, width, hue, ratio, dash, edge, stampAngle, stampHasPointer, stampMark, text, textSize, scale, autoResize
+        case kind, points, pressures, color, width, hue, ratio, dash, edge, fill, stampAngle, stampHasPointer, stampMark, text, textSize, scale, autoResize
     }
 
     public init(from decoder: any Decoder) throws {
@@ -96,6 +96,7 @@ extension Figure: Codable {
         ratio = try number(.ratio, 0...1e9)
         dash = try c.decode(Dash.self, forKey: .dash)
         edge = try c.decode(Edge.self, forKey: .edge)
+        fill = try c.decodeIfPresent(Fill.self, forKey: .fill) ?? .none
         stampAngle = try number(.stampAngle, -1e9...1e9)
         stampHasPointer = try c.decode(Bool.self, forKey: .stampHasPointer)
         stampMark = try c.decode(StampMark.self, forKey: .stampMark)
@@ -120,6 +121,7 @@ extension Figure: Codable {
         try c.encode(ratio, forKey: .ratio)
         try c.encode(dash, forKey: .dash)
         try c.encode(edge, forKey: .edge)
+        if fill != .none { try c.encode(fill, forKey: .fill) }
         try c.encode(stampAngle, forKey: .stampAngle)
         try c.encode(stampHasPointer, forKey: .stampHasPointer)
         try c.encode(stampMark, forKey: .stampMark)
