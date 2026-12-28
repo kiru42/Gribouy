@@ -2,6 +2,8 @@ import CoreGraphics
 import Foundation
 
 public enum CursorStyle: String, Codable, CaseIterable, Sendable { case permanent, fade, dot, hidden }
+/// What happens to a capture.
+public enum CaptureOutput: String, Codable, CaseIterable, Sendable { case both, copy, save }
 public enum ToolbarOrientation: String, Codable, CaseIterable, Sendable { case horizontal, vertical }
 public enum BoardTheme: String, Codable, CaseIterable, Sendable {
     case white, cream, blue, slate, black
@@ -69,6 +71,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var lockedDisplayName = ""
     /// Empty means ~/Pictures/Gribouy.
     public var screenshotFolder = ""
+    public var captureOutput: CaptureOutput = .both
 
     public var toggleShortcut: Shortcut? = .defaultToggle
     public var toolbarShortcut: Shortcut? = .defaultToolbar
@@ -95,7 +98,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             boardPattern, boardOpacity, boardSpacing, boardX, boardY, boardWidth,
             boardHeight, alwaysOn, showsBorder, cursor, smoothing, clearsOnHide,
             laserDuration, fadeDelay, fadeDuration, startsHidden, lockedDisplay, lockedDisplayName,
-            screenshotFolder, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut
+            screenshotFolder, captureOutput, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut
     }
 
     public init() {}
@@ -123,6 +126,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.clearsOnHide, &clearsOnHide); read(.laserDuration, &laserDuration); read(.fadeDelay, &fadeDelay)
         read(.fadeDuration, &fadeDuration); read(.startsHidden, &startsHidden)
         read(.lockedDisplay, &lockedDisplay); read(.lockedDisplayName, &lockedDisplayName); read(.screenshotFolder, &screenshotFolder)
+        read(.captureOutput, &captureOutput)
         readShortcut(.toggleShortcut, &toggleShortcut); readShortcut(.toolbarShortcut, &toolbarShortcut)
         readShortcut(.boardShortcut, &boardShortcut); readShortcut(.clearShortcut, &clearShortcut)
         readShortcut(.screenshotShortcut, &screenshotShortcut); readShortcut(.zoomShortcut, &zoomShortcut)
@@ -150,7 +154,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(laserDuration, forKey: .laserDuration); try c.encode(fadeDelay, forKey: .fadeDelay)
         try c.encode(fadeDuration, forKey: .fadeDuration); try c.encode(startsHidden, forKey: .startsHidden)
         try c.encode(lockedDisplay, forKey: .lockedDisplay); try c.encode(lockedDisplayName, forKey: .lockedDisplayName)
-        try c.encode(screenshotFolder, forKey: .screenshotFolder)
+        try c.encode(screenshotFolder, forKey: .screenshotFolder); try c.encode(captureOutput, forKey: .captureOutput)
         // Written even when nil: a removed shortcut must not come back as its default.
         try c.encode(toggleShortcut, forKey: .toggleShortcut); try c.encode(toolbarShortcut, forKey: .toolbarShortcut)
         try c.encode(boardShortcut, forKey: .boardShortcut); try c.encode(clearShortcut, forKey: .clearShortcut)

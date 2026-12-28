@@ -23,6 +23,20 @@ public final class Renderer {
     public func trimCache(keeping ids: Set<UUID>) { cache = cache.filter { ids.contains($0.key) } }
     public var cachedCount: Int { cache.count }
 
+    /// The figures alone on a transparent background, without what is outside `area`. Also returns the part they cover.
+    public func image(of figures: [Figure], in area: CGRect, scale: CGFloat) -> (image: CGImage, area: CGRect)? {
+        let covered = figures.reduce(CGRect.null) { $0.union($1.paintedBounds) }.intersection(area)
+        guard !covered.isNull, !covered.isEmpty else { return nil }
+        let r = covered.integral.intersection(area)
+        guard let ctx = CGContext(data: nil, width: Int((r.width * scale).rounded(.up)), height: Int((r.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.translateBy(x: 0, y: CGFloat(ctx.height))
+        ctx.scaleBy(x: scale, y: -scale)
+        ctx.translateBy(x: -r.minX, y: -r.minY)
+        for figure in figures { draw(figure, in: ctx) }
+        return ctx.makeImage().map { ($0, r) }
+    }
+
     public func draw(_ figure: Figure, in ctx: CGContext, alpha: CGFloat = 1, erased: Bool = false) {
         guard figure.isValid, alpha > 0 else { return }
         ctx.saveGState()

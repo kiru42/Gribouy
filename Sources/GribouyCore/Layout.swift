@@ -144,6 +144,24 @@ public enum BoardLayout {
     }
 }
 
+/// The part of a screen to capture, in points from its top left.
+public enum CaptureArea {
+    /// nil when the pointer hardly moved: that was a click.
+    public static func between(_ a: CGPoint, _ b: CGPoint, in screen: CGRect) -> CGRect? {
+        let r = Geometry.boundingBox([a, b]).intersection(screen)
+        guard !r.isNull, r.width >= 5, r.height >= 5 else { return nil }
+        return r.integral.intersection(screen)
+    }
+
+    /// The same area in the pixels of a picture of the whole screen.
+    public static func pixels(_ area: CGRect, screen: CGSize, image: CGSize) -> CGRect {
+        guard screen.width > 0, screen.height > 0 else { return .null }
+        let x = image.width / screen.width, y = image.height / screen.height
+        return CGRect(x: area.minX * x, y: area.minY * y, width: area.width * x, height: area.height * y).integral
+            .intersection(CGRect(origin: .zero, size: image))
+    }
+}
+
 public enum ZoomLayout {
     /// Top-left corner of the visible area, in zoomed points, that keeps `focus` in view.
     public static func offset(focus: CGPoint, zoom: CGFloat, viewport: CGSize) -> CGPoint {

@@ -76,6 +76,29 @@ struct RendererTests {
         #expect(CGImageDestinationFinalize(destination))
     }
 
+    /// The exported picture is the same as what the screen shows, at the right place and with a transparent background.
+    @Test func exportsFiguresAlone() throws {
+        let figures = Self.sample(), area = CGRect(x: 0, y: 0, width: 1400, height: 840)
+        let (image, covered) = try #require(Renderer().image(of: figures, in: area, scale: 1))
+        #expect(image.width == Int(covered.width) && image.height == Int(covered.height) && area.contains(covered))
+        let expected = Self.context(1400, 840)
+        let renderer = Renderer()
+        for f in figures { renderer.draw(f, in: expected) }
+        let whole = try #require(expected.makeImage()?.cropping(to: covered))
+        func bytes(_ i: CGImage) -> [UInt8] {
+            let ctx = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+            return Array(UnsafeBufferPointer(start: ctx.data!.assumingMemoryBound(to: UInt8.self), count: i.width * i.height * 4))
+        }
+        let a = bytes(image), b = bytes(whole)
+        #expect(a.count == b.count && zip(a, b).allSatisfy { abs(Int($0) - Int($1)) <= 2 })
+        #expect(stride(from: 3, to: a.count, by: 4).contains { a[$0] == 0 })
+        let double = try #require(Renderer().image(of: figures, in: area, scale: 2))
+        #expect(double.image.width == image.width * 2)
+        #expect(Renderer().image(of: [], in: area, scale: 2) == nil)
+        #expect(Renderer().image(of: figures, in: CGRect(x: 9000, y: 9000, width: 10, height: 10), scale: 2) == nil)
+    }
+
     @Test func cacheIsTrimmed() {
         let renderer = Renderer(), ctx = Self.context(100, 100)
         let figures = Self.sample()

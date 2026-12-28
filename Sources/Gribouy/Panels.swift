@@ -167,6 +167,9 @@ final class ToastPanel {
     private let panel = OverlayPanel()
     private var timer: Timer?
 
+    /// Above the area picker, which explains itself with a toast.
+    init() { panel.level = NSWindow.Level(rawValue: panel.level.rawValue + 1) }
+
     func show(_ text: String, button: String? = nil, on screen: NSScreen, action: @escaping () -> Void = {}) {
         let host = ControlHost(
             HStack(spacing: 12) {

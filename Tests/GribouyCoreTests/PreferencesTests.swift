@@ -38,6 +38,16 @@ struct PreferencesTests {
         #expect(p.shownShape == .flatArrow)
     }
 
+    @Test func captureAreaBecomesPixels() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        #expect(CaptureArea.between(pt(300, 200), pt(100, 50), in: screen) == CGRect(x: 100, y: 50, width: 200, height: 150))
+        #expect(CaptureArea.between(pt(100, 50), pt(102, 400), in: screen) == nil)
+        #expect(CaptureArea.between(pt(1500, 900), pt(9999, 9999), in: screen) == CGRect(x: 1500, y: 900, width: 12, height: 82))
+        let image = CGSize(width: 3024, height: 1964)
+        #expect(CaptureArea.pixels(CGRect(x: 100, y: 50, width: 200, height: 150), screen: screen.size, image: image) == CGRect(x: 200, y: 100, width: 400, height: 300))
+        #expect(CaptureArea.pixels(screen, screen: screen.size, image: image) == CGRect(origin: .zero, size: image))
+    }
+
     @Test func newGlobalShortcutsRespectOlderSettings() throws {
         func decoded(_ change: (inout Preferences) -> Void, without keys: [String]) throws -> Preferences {
             var p = Preferences()

@@ -69,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, tr("Keep Drawings Visible", "Garder les dessins visibles", "Mantener los dibujos visibles"), nil, isOn: p.alwaysOn) { $0.model.prefs.alwaysOn.toggle() }
         menu.addItem(.separator())
         add(menu, tr("Capture the Screen", "Capturer l'écran", "Capturar la pantalla"), p.screenshotShortcut) { $0.takeScreenshot() }
+        add(menu, tr("Export the Drawings Alone", "Exporter le dessin seul", "Exportar solo el dibujo"), nil) { $0.exportDrawings() }
+        menu.items.last?.isEnabled = app.hasDrawings
         add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom", "Salir del zoom") : tr("Zoom", "Zoomer", "Zoom"), p.zoomShortcut) { $0.toggleZoom() }
         menu.addItem(.separator())
         add(menu, tr("Settings…", "Réglages…", "Ajustes…"), .settings) { $0.openSettings() }

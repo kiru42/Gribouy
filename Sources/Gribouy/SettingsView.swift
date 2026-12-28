@@ -263,6 +263,11 @@ private struct ApplicationSettings: View {
                 }
             }
             Section(tr("Screenshots", "Captures d'écran", "Capturas de pantalla")) {
+                Picker(tr("After a capture", "Après une capture", "Tras una captura"), selection: $model.prefs.captureOutput) {
+                    Text(tr("Save and copy", "Enregistrer et copier", "Guardar y copiar")).tag(CaptureOutput.both)
+                    Text(tr("Copy only", "Copier seulement", "Solo copiar")).tag(CaptureOutput.copy)
+                    Text(tr("Save only", "Enregistrer seulement", "Solo guardar")).tag(CaptureOutput.save)
+                }
                 LabeledContent(app.screenshotFolder.path(percentEncoded: false)) {
                     Button(tr("Open", "Ouvrir", "Abrir")) { app.openScreenshotFolder() }
                     Button(tr("Choose…", "Choisir…", "Elegir…")) { app.chooseScreenshotFolder() }

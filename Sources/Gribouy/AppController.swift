@@ -35,6 +35,7 @@ final class AppController: NSObject, CanvasDelegate {
     private(set) var welcomeHost: ControlHost!
     private var pointerPanel: PointerPanel!
     private let toast = ToastPanel()
+    let areaPicker = AreaPicker()
     private(set) var editor: TextEditor?
 
     private var hotKeys: HotKeys!
@@ -232,6 +233,7 @@ final class AppController: NSObject, CanvasDelegate {
     }
 
     private func hotKeyPressed(_ action: GlobalAction) {
+        if areaPicker.isPicking { areaPicker.cancel(); return }
         switch action {
         case .toggle: toggleDrawing()
         // Not in the middle of a stroke.
@@ -345,6 +347,7 @@ final class AppController: NSObject, CanvasDelegate {
 
     @objc private func screensChanged() {
         guard !NSScreen.screens.isEmpty else { return }
+        areaPicker.cancel()
         exitZoom()
         if let same = NSScreen.screens.first(where: { $0.uuid == documentDisplay }) {
             if isVisible { place(on: same) } else { screen = same }
@@ -979,36 +982,66 @@ final class AppController: NSObject, CanvasDelegate {
         if open.runModal() == .OK, let url = open.url { model.prefs.screenshotFolder = url.path(percentEncoded: false) }
     }
 
+    /// Asks for an area first; a simple click takes the whole screen.
     func takeScreenshot() {
+        if areaPicker.isPicking { areaPicker.cancel(); return }
         guard !isCapturing, zoom != .capturing, checkCapturePermission() else { return }
         commitText()
-        if !isVisible { screen = preferredScreen() }
         isCapturing = true
-        toast.hide()
         layoutControls()
         canvas.overlay.needsDisplay = true
-        let screen = screen, folder = screenshotFolder
+        let screen = isDrawing ? screen : preferredScreen()
         Task {
+            toast.show(tr("Drag over an area, or click to capture the whole screen. Esc to cancel.", "Tracez une zone, ou cliquez pour capturer tout l'écran. Échap pour annuler.", "Trace una zona o haga clic para capturar toda la pantalla. Esc para cancelar."), on: screen)
+            let area = await areaPicker.pick(on: screen)
+            toast.hide()
             defer {
                 isCapturing = false
                 layoutControls()
                 canvas.overlay.needsDisplay = true
+                if isDrawing { panel.makeKeyAndOrderFront(nil) }
             }
+            guard let area else { return }
             do {
-                // Lets the window server remove the toolbar from the screen.
+                // Lets the window server remove the toolbar and the picker from the screen.
                 try await Task.sleep(for: .milliseconds(120))
-                let image = try await ScreenCapture.image(of: screen, includesDrawings: true)
-                let url = try ScreenCapture.save(image, in: folder)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.writeObjects([NSImage(cgImage: image, size: screen.frame.size)])
-                flash()
-                toast.show(tr("Screenshot saved and copied", "Capture enregistrée et copiée", "Captura guardada y copiada"), button: tr("Show", "Afficher", "Mostrar"), on: screen) {
-                    self.setDrawing(false)
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                }
+                let whole = try await ScreenCapture.image(of: screen, includesDrawings: true)
+                let pixels = CaptureArea.pixels(area, screen: screen.frame.size, image: CGSize(width: whole.width, height: whole.height))
+                guard let image = whole.cropping(to: pixels) else { throw CocoaError(.fileWriteUnknown) }
+                try deliver(image, size: area.size, on: screen)
+                if screen == self.screen { flash() }
             } catch {
                 captureFailed(error)
             }
+        }
+    }
+
+    var hasDrawings: Bool { !engine.figures.isEmpty }
+
+    /// The drawings of the current screen on a transparent background. Needs no permission.
+    func exportDrawings() {
+        commitText()
+        guard let (image, area) = renderer.image(of: engine.figures, in: CGRect(origin: .zero, size: screen.frame.size), scale: max(2, screen.backingScaleFactor)) else { return }
+        do { try deliver(image, size: area.size, on: isDrawing ? screen : preferredScreen()) } catch { captureFailed(error) }
+    }
+
+    /// Copies or saves, as chosen in the settings.
+    private func deliver(_ image: CGImage, size: CGSize, on screen: NSScreen) throws {
+        let output = model.prefs.captureOutput
+        let url = output == .copy ? nil : try ScreenCapture.save(image, in: screenshotFolder)
+        if output != .save {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([NSImage(cgImage: image, size: size)])
+        }
+        let text = switch output {
+        case .both: tr("Picture saved and copied", "Image enregistrée et copiée", "Imagen guardada y copiada")
+        case .copy: tr("Picture copied", "Image copiée", "Imagen copiada")
+        case .save: tr("Picture saved", "Image enregistrée", "Imagen guardada")
+        }
+        toast.show(text, button: url == nil ? nil : tr("Show", "Afficher", "Mostrar"), on: screen) {
+            guard let url else { return }
+            self.setDrawing(false)
+            NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
 

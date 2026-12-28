@@ -113,6 +113,59 @@ final class SelfTest {
         }
     }
 
+    /// Drags over an area with real events. Taking the picture itself needs a permission this copy does not have.
+    private func pickArea() async {
+        let picker = app.areaPicker, screen = app.panel.screen ?? NSScreen.screens[0], height = screen.frame.height
+        func send(_ type: NSEvent.EventType, _ p: CGPoint) {
+            guard let e = NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: height - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: picker.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            NSApp.postEvent(e, atStart: false)
+        }
+        func send(_ key: String) {
+            guard let code = Keyboard.code(for: key), let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: picker.window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(e, atStart: false)
+        }
+        func pick(_ act: @escaping () async -> Void) async -> CGRect? {
+            Task { await wait(200); await act() }
+            return await picker.pick(on: screen)
+        }
+        let front = NSWorkspace.shared.frontmostApplication, full = CGRect(origin: .zero, size: screen.frame.size)
+        let dragged = await pick { [self] in
+            send(.leftMouseDown, CGPoint(x: 500, y: 420))
+            for i in 1...20 { send(.leftMouseDragged, CGPoint(x: 500 - i * 10, y: 420 - i * 8)); await wait(8) }
+            if let folder, let view = picker.window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "6-area.png"))
+            }
+            send(.leftMouseUp, CGPoint(x: 300, y: 260))
+        }
+        check(dragged == CGRect(x: 300, y: 260, width: 200, height: 160), "area: a drag picks it (\(dragged as Any))")
+        check(await pick { send(.leftMouseDown, CGPoint(x: 400, y: 400)); send(.leftMouseUp, CGPoint(x: 401, y: 400)) } == full, "area: a click takes the whole screen")
+        check(await pick { send(Key.enter) } == full, "area: ⏎ takes the whole screen")
+        check(await pick { send(Key.escape) } == nil, "area: Esc cancels")
+        check(await pick { send(.rightMouseDown, CGPoint(x: 400, y: 400)) } == nil, "area: a right click cancels")
+        check(await pick { self.app.panel.makeKey() } == nil, "area: another window cancels")
+        check(!picker.isPicking && !picker.window.isVisible && NSWorkspace.shared.frontmostApplication == front, "area: the app in use stays in front")
+    }
+
+    /// Copies nothing over what the user has in the clipboard: only files are checked.
+    private func exportDrawings() async {
+        app.model.prefs.captureOutput = .save
+        app.model.prefs.screenshotFolder = Self.store.folder.appending(path: "Pictures").path(percentEncoded: false)
+        app.clear()
+        app.exportDrawings()
+        app.pick(tool: .rectangle)
+        await wait(100)
+        let none = (try? FileManager.default.contentsOfDirectory(atPath: app.screenshotFolder.path)) ?? []
+        await drag([CGPoint(x: 400, y: 400), CGPoint(x: 460, y: 450), CGPoint(x: 600, y: 550)])
+        let board = NSPasteboard.general.changeCount
+        app.exportDrawings()
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: app.screenshotFolder.path)) ?? []
+        let rep = files.first.flatMap { NSBitmapImageRep(data: (try? Data(contentsOf: app.screenshotFolder.appending(path: $0))) ?? Data()) }
+        check(none.isEmpty && files.count == 1 && (rep?.pixelsWide ?? 0) > 400 && rep?.colorAt(x: rep!.pixelsWide / 2, y: rep!.pixelsHigh / 2)?.alphaComponent == 0, "the drawings alone are saved, on a transparent background")
+        check(NSPasteboard.general.changeCount == board, "the clipboard is left alone when only saving")
+        app.model.prefs = Preferences()
+    }
+
     /// Sends what macOS sends when a global shortcut is pressed.
     private func checkHotKeys() async {
         func press(_ id: UInt32) {
@@ -520,6 +573,9 @@ final class SelfTest {
         check(engine.figures.count == 5, "drawings are kept")
 
         await checkHotKeys()
+        await pickArea()
+        await exportDrawings()
+        app.panel.makeKey()
         await clickToolbar()
         await everyScreen()
         await randomUse()
