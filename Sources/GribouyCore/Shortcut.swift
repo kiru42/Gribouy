@@ -50,7 +50,7 @@ public struct Shortcut: Codable, Hashable, Sendable {
 
 /// What a key press does while drawing.
 public enum KeyCommand: Equatable, Sendable {
-    case select(Tool), cyclePen, cycleArrow, number(Int, backwards: Bool)
+    case select(Tool), selectStamp(numbered: Bool), cyclePen, cycleArrow, number(Int, backwards: Bool)
     case swapColor, thinner, thicker
     case undo, redo, copy, cut, paste, duplicate, delete, editText, escape
     case nudge(dx: Int, dy: Int)
@@ -91,7 +91,8 @@ public enum KeyCommand: Equatable, Sendable {
         case "R": return .select(.rectangle)
         case "D": return .select(.diamond)
         case "O": return .select(.oval)
-        case "S": return .select(.stamp)
+        case "S": return .selectStamp(numbered: false)
+        case "N": return .selectStamp(numbered: true)
         case "T": return .select(.text)
         case "H": return .select(.highlighter)
         case "L": return .select(.laser)

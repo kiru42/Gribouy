@@ -35,6 +35,9 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var widthIndex = 2
     public var lastBrush: Tool = .brush
     public var lastShape: Tool = .arrow
+    public var stampMark: StampMark = .cross
+    /// The next stamps are numbered 1, 2, 3… instead of showing `stampMark`.
+    public var numbersStamps = false
     public var palette = Palette.defaults
     public var swapColors = [1, 2]
     public var visibleTools = Tool.allCases
@@ -92,7 +95,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public static let minimumToolGroups = 3
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case tool, colorIndex, widthIndex, lastBrush, lastShape, palette,
+        case tool, colorIndex, widthIndex, lastBrush, lastShape, stampMark, numbersStamps, palette,
             swapColors, visibleTools, showsClearButton, showsToolbar, toolbarOrientation, toolbarX,
             toolbarY, toolbarReversed, toolbarCollapsed, hidesPointerButton, showsBoard, boardTheme,
             boardPattern, boardOpacity, boardSpacing, boardX, boardY, boardWidth,
@@ -115,6 +118,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         }
         read(.tool, &tool); read(.colorIndex, &colorIndex); read(.widthIndex, &widthIndex)
         read(.lastBrush, &lastBrush); read(.lastShape, &lastShape); read(.palette, &palette)
+        read(.stampMark, &stampMark); read(.numbersStamps, &numbersStamps)
         read(.swapColors, &swapColors); read(.visibleTools, &visibleTools); read(.showsClearButton, &showsClearButton)
         read(.showsToolbar, &showsToolbar); read(.toolbarOrientation, &toolbarOrientation)
         read(.toolbarX, &toolbarX); read(.toolbarY, &toolbarY); read(.toolbarReversed, &toolbarReversed)
@@ -140,6 +144,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(tool, forKey: .tool); try c.encode(colorIndex, forKey: .colorIndex); try c.encode(widthIndex, forKey: .widthIndex)
         try c.encode(lastBrush, forKey: .lastBrush); try c.encode(lastShape, forKey: .lastShape); try c.encode(palette, forKey: .palette)
+        try c.encode(stampMark, forKey: .stampMark); try c.encode(numbersStamps, forKey: .numbersStamps)
         try c.encode(swapColors, forKey: .swapColors); try c.encode(visibleTools, forKey: .visibleTools)
         try c.encode(showsClearButton, forKey: .showsClearButton); try c.encode(showsToolbar, forKey: .showsToolbar)
         try c.encode(toolbarOrientation, forKey: .toolbarOrientation); try c.encode(toolbarX, forKey: .toolbarX)
@@ -172,6 +177,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         palette = Palette(hexColors: palette).colors.map(\.hex)
         if swapColors.count != 2 || !swapColors.allSatisfy((0..<Palette.count).contains) { swapColors = d.swapColors }
         if !lastBrush.isBrush { lastBrush = d.lastBrush }
+        if stampMark == .number { stampMark = d.stampMark }
         if !lastShape.isShape { lastShape = d.lastShape }
         visibleTools = Tool.allCases.filter(visibleTools.contains)
         if visibleTools.isEmpty { visibleTools = d.visibleTools }

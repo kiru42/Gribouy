@@ -57,6 +57,8 @@ extension Tool {
         }
     }
 
+    static let numberSymbol = "1.circle.fill"
+
     /// The letter that selects this tool.
     var letter: String? {
         switch self {
@@ -74,6 +76,11 @@ extension Tool {
         case .eraser: "E"
         }
     }
+}
+
+extension Preferences {
+    /// The stamp shows what the next one will be: a mark or a number.
+    func symbol(of tool: Tool) -> String { tool == .stamp && numbersStamps ? Tool.numberSymbol : tool.symbol }
 }
 
 enum Names {

@@ -68,7 +68,7 @@ private struct DrawingFile: Codable {
 
 extension Figure: Codable {
     private enum CodingKeys: String, CodingKey {
-        case kind, points, pressures, color, width, hue, ratio, dash, edge, fill, stampAngle, stampHasPointer, stampMark, text, textSize, scale, autoResize
+        case kind, points, pressures, color, width, hue, ratio, dash, edge, fill, stampAngle, stampHasPointer, stampMark, stampNumber, text, textSize, scale, autoResize
     }
 
     public init(from decoder: any Decoder) throws {
@@ -100,6 +100,7 @@ extension Figure: Codable {
         stampAngle = try number(.stampAngle, -1e9...1e9)
         stampHasPointer = try c.decode(Bool.self, forKey: .stampHasPointer)
         stampMark = try c.decode(StampMark.self, forKey: .stampMark)
+        stampNumber = (try c.decodeIfPresent(Int.self, forKey: .stampNumber) ?? 1).clamped(1, Self.maxStampNumber)
         text = try c.decode(String.self, forKey: .text)
         textSize = try c.decode(CGSize.self, forKey: .textSize)
         guard (0...1e6).contains(textSize.width), (0...1e6).contains(textSize.height) else { throw damaged(.textSize) }
@@ -125,6 +126,7 @@ extension Figure: Codable {
         try c.encode(stampAngle, forKey: .stampAngle)
         try c.encode(stampHasPointer, forKey: .stampHasPointer)
         try c.encode(stampMark, forKey: .stampMark)
+        if stampMark == .number { try c.encode(stampNumber, forKey: .stampNumber) }
         try c.encode(text, forKey: .text)
         try c.encode(textSize, forKey: .textSize)
         try c.encode(scale, forKey: .scale)

@@ -4,11 +4,11 @@ import GribouyCore
 enum Cursors {
     private static var cache: [String: NSCursor] = [:]
 
-    static func cursor(style: CursorStyle, tool: Tool, color: RGB, widthIndex: Int, showsIcon: Bool) -> NSCursor {
+    static func cursor(style: CursorStyle, tool: Tool, symbol: String, color: RGB, widthIndex: Int, showsIcon: Bool) -> NSCursor {
         switch style {
         case .hidden: return hidden
         case .dot: return dot(tool: tool, color: color, widthIndex: widthIndex)
-        case .permanent, .fade: return showsIcon ? icon(tool: tool, color: color) : .crosshair
+        case .permanent, .fade: return showsIcon ? icon(tool: tool, symbol: symbol, color: color) : .crosshair
         }
     }
 
@@ -33,9 +33,9 @@ enum Cursors {
     }
 
     /// A crosshair with the current tool above and to the right.
-    private static func icon(tool: Tool, color: RGB) -> NSCursor {
+    private static func icon(tool: Tool, symbol: String, color: RGB) -> NSCursor {
         let color = tool.usesColor ? color : RGB(1, 1, 1)
-        return cached("icon \(tool) \(color.hex)") {
+        return cached("icon \(symbol) \(color.hex)") {
             let size = CGSize(width: 48, height: 48), center = CGPoint(x: 14, y: 34)
             let image = NSImage(size: size, flipped: true) { _ in
                 for (width, ink) in [(3.0, NSColor.white), (1.0, NSColor.black)] {
@@ -51,7 +51,7 @@ enum Cursors {
                 NSBezierPath(ovalIn: badge).fill()
                 let configuration = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
                     .applying(.init(paletteColors: [ns(color)]))
-                if let symbol = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
+                if let symbol = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
                     let s = symbol.size
                     symbol.draw(in: CGRect(x: badge.midX - s.width / 2, y: badge.midY - s.height / 2, width: s.width, height: s.height),
                                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

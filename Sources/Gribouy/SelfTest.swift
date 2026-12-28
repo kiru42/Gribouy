@@ -459,7 +459,7 @@ final class SelfTest {
     private func steps() async {
         let engine = app.engine
         let symbols = Tool.allCases.map(\.symbol) + StampMark.allCases.map(\.symbol) + BoardPattern.allCases.map(\.symbol)
-            + ["cursorarrow", "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
+            + ["cursorarrow", Tool.numberSymbol, "trash", "plus.square.on.square", "character.cursor.ibeam", "slider.horizontal.3"]
         for s in symbols where NSImage(systemSymbolName: s, accessibilityDescription: nil) == nil { check(false, "missing symbol \(s)") }
         let frontBefore = NSWorkspace.shared.frontmostApplication
         app.begin()
@@ -573,6 +573,13 @@ final class SelfTest {
         app.setDrawing(true)
         await wait(200)
         check(engine.figures.count == 5, "drawings are kept")
+
+        await key("N")
+        for x in [700, 760, 820] as [CGFloat] { await click(CGPoint(x: x, y: 640)) }
+        check(engine.figures.suffix(3).map(\.stampNumber) == [1, 2, 3] && engine.figures.last?.stampMark == .number, "N: each click places the next number")
+        await key("S")
+        check(app.model.prefs.tool == .stamp && engine.stampMark == .cross, "S goes back to the marks")
+        for _ in 0..<3 { await key("Z", .command) }
 
         await checkHotKeys()
         await pickArea()

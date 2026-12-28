@@ -276,7 +276,7 @@ struct ToolbarView: View {
         case .laser: LaserIcon()
         case .pen: PenIcon()
         case .text: Text(verbatim: "T").font(.system(size: 18, weight: .semibold, design: .serif))
-        default: Image(systemName: tool.symbol).symbolRenderingMode(.monochrome).font(.system(size: 16, weight: .semibold))
+        default: Image(systemName: prefs.symbol(of: tool)).symbolRenderingMode(.monochrome).font(.system(size: 16, weight: .semibold))
         }
     }
 
@@ -351,7 +351,7 @@ struct FigureBar: View {
         case .edge:
             ForEach(GribouyCore.Edge.allCases, id: \.self) { e in choice(e == .sharp ? tr("Sharp", "Droits", "Rectas") : tr("Round", "Arrondis", "Redondeadas"), figure.edge == e) { app.engine.setSelectedEdge(e) } label: { EdgeIcon(edge: e) } }
         case .mark:
-            ForEach(StampMark.allCases, id: \.self) { m in choice(m.title, figure.stampMark == m) { app.engine.setSelectedStampMark(m) } label: { MarkIcon(mark: m) } }
+            ForEach(StampMark.allCases, id: \.self) { m in choice(m.title, figure.stampMark == m) { app.pick(mark: m) } label: { MarkIcon(mark: m) } }
         }
     }
 
@@ -381,10 +381,11 @@ extension StampMark {
         case .exclamation: tr("Exclamation", "Exclamation", "Exclamación")
         case .question: tr("Question", "Question", "Interrogación")
         case .check: tr("Check", "Coche", "Marca de verificación")
+        case .number: tr("Number: 1, 2, 3…", "Numéro : 1, 2, 3…", "Número: 1, 2, 3…")
         }
     }
     var symbol: String {
-        switch self { case .cross: "xmark"; case .exclamation: "exclamationmark"; case .question: "questionmark"; case .check: "checkmark" }
+        switch self { case .cross: "xmark"; case .exclamation: "exclamationmark"; case .question: "questionmark"; case .check: "checkmark"; case .number: "number" }
     }
 }
 

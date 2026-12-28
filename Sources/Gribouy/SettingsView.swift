@@ -36,6 +36,7 @@ private struct ShortcutSettings: View {
                 row(\.boardShortcut, tr("Show or hide the whiteboard", "Afficher ou masquer le tableau blanc", "Mostrar u ocultar la pizarra"))
                 row(\.clearShortcut, tr("Clear everything", "Tout effacer", "Borrar todo"))
                 fixed(tr("Tools", "Outils", "Herramientas"), "B P A R D O S T H L E, 1–9")
+                fixed(tr("Numbered stamps: 1, 2, 3…", "Pastilles numérotées : 1, 2, 3…", "Sellos numerados: 1, 2, 3…"), "N")
                 fixed(tr("Thinner, thicker", "Plus fin, plus épais", "Más fino, más grueso"), tr("[ and ]", "les 2 touches à droite de P", "las 2 teclas a la derecha de P"))
                 fixed(tr("Swap color", "Changer de couleur", "Cambiar de color"), "X")
                 fixed(tr("Straight line, regular shape", "Trait droit, forme régulière", "Línea recta, forma regular"), "⇧")
