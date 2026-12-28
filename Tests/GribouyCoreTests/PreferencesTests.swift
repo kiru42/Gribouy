@@ -38,6 +38,21 @@ struct PreferencesTests {
         #expect(p.shownShape == .flatArrow)
     }
 
+    @Test func spotlightCoversTheScreenOnce() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        for center in [pt(700.4, 400.7), pt(0, 0), pt(1512, 982), pt(-3000, 50), pt(20, 5000)] {
+            for radius in [50, 160.3, 600] as [CGFloat] {
+                let layout = SpotlightLayout(center: center, radius: radius, screen: screen)
+                let parts = layout.sides + [layout.hole.intersection(screen)].filter { !$0.isNull }
+                #expect(parts.allSatisfy { $0.width >= 0 && $0.height >= 0 && screen.contains($0) || $0.isEmpty })
+                #expect(parts.reduce(0) { $0 + $1.width * $1.height } == screen.width * screen.height)
+                #expect(layout.hole.width == layout.hole.height)
+            }
+        }
+        #expect(SpotlightLayout.resized(160, by: 10) > 160 && SpotlightLayout.resized(160, by: -10) < 160)
+        #expect(SpotlightLayout.resized(600, by: 1e9) == 600 && SpotlightLayout.resized(50, by: -.infinity) == 50)
+    }
+
     @Test func captureAreaBecomesPixels() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         #expect(CaptureArea.between(pt(300, 200), pt(100, 50), in: screen) == CGRect(x: 100, y: 50, width: 200, height: 150))
@@ -65,7 +80,7 @@ struct PreferencesTests {
         #expect(removed.zoomShortcut == nil && removed.screenshotShortcut == Shortcut("5", [.command, .option]))
         #expect(KeyCommand.resolve(key: "5", modifiers: [.command, .option], preferences: removed) == .screenshot)
         #expect(KeyCommand.resolve(key: "M", modifiers: [.control, .option], preferences: Preferences()) == .zoom)
-        #expect(Preferences().otherShortcuts(than: \.zoomShortcut).count == 5)
+        #expect(Preferences().otherShortcuts(than: \.zoomShortcut).count == 6)
         #expect(!Preferences().otherShortcuts(than: \.zoomShortcut).contains(.defaultZoom))
     }
 

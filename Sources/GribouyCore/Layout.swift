@@ -144,6 +144,35 @@ public enum BoardLayout {
     }
 }
 
+/// A square around the lit circle, and the four dark sides that fill the rest of the screen without a gap or an overlap.
+public struct SpotlightLayout {
+    public static let radii: ClosedRange<CGFloat> = 50...600
+    public let hole: CGRect
+    /// Above, below, left, right.
+    public let sides: [CGRect]
+
+    public init(center: CGPoint, radius: CGFloat, screen: CGRect) {
+        let r = radius.rounded()
+        // Whole points: two layers that meet between pixels leave a visible line.
+        let h = CGRect(x: center.x.rounded() - r, y: center.y.rounded() - r, width: 2 * r, height: 2 * r)
+        let top = h.minY.clamped(screen.minY, screen.maxY), bottom = h.maxY.clamped(screen.minY, screen.maxY)
+        let left = h.minX.clamped(screen.minX, screen.maxX), right = h.maxX.clamped(screen.minX, screen.maxX)
+        hole = h
+        sides = [
+            CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: top - screen.minY),
+            CGRect(x: screen.minX, y: bottom, width: screen.width, height: screen.maxY - bottom),
+            CGRect(x: screen.minX, y: top, width: left - screen.minX, height: bottom - top),
+            CGRect(x: right, y: top, width: screen.maxX - right, height: bottom - top),
+        ]
+    }
+
+    /// Proportional, so that one notch of the wheel looks the same at every size.
+    public static func resized(_ radius: CGFloat, by scroll: CGFloat) -> CGFloat {
+        guard scroll.isFinite else { return radius }
+        return (radius * exp(scroll.clamped(-50, 50) / 150)).clamped(radii.lowerBound, radii.upperBound)
+    }
+}
+
 /// The part of a screen to capture, in points from its top left.
 public enum CaptureArea {
     /// nil when the pointer hardly moved: that was a click.

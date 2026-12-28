@@ -27,6 +27,7 @@ final class AppController: NSObject, CanvasDelegate {
     private let root = FlippedView()
     private let zoomView = DecorationView()
     private let border = DecorationView()
+    let spotlight = SpotlightView(frame: .zero)
     private let board = BoardView(frame: .zero)
     private let boardFrame = BoardFrameView()
     private(set) var toolbarHost: ControlHost!
@@ -52,6 +53,7 @@ final class AppController: NSObject, CanvasDelegate {
     private var zoomIndex = Constants.initialZoomIndex
     private var zoomFocus = CGPoint.zero
     private var wasDrawingBeforeZoom = true
+    private var wasDrawingBeforeSpotlight = true
     private var lastZoomStep: TimeInterval = 0
     private var isCapturing = false
 
@@ -84,11 +86,12 @@ final class AppController: NSObject, CanvasDelegate {
         border.wantsLayer = true
         border.layer?.borderWidth = 3
         border.layer?.borderColor = CGColor(srgbRed: 0.698, green: 0.949, blue: 0.733, alpha: 1)
-        for view in [zoomView, border, canvas] { view.autoresizingMask = [.width, .height] }
+        for view in [zoomView, border, canvas, spotlight] { view.autoresizingMask = [.width, .height] }
         // The figure bar and the toolbar come last so that they are always reachable.
-        for view in [zoomView, board, canvas, border, boardFrame, boardPanelHost, figureBarHost, toolbarHost, welcomeHost] as [NSView] { root.addSubview(view) }
+        for view in [zoomView, board, canvas, spotlight, border, boardFrame, boardPanelHost, figureBarHost, toolbarHost, welcomeHost] as [NSView] { root.addSubview(view) }
         panel.contentView = root
         zoomView.isHidden = true
+        spotlight.isHidden = true
         boardFrame.isHidden = true
         boardFrame.onChange = { [weak self] frame in
             guard let self else { return }
@@ -240,6 +243,7 @@ final class AppController: NSObject, CanvasDelegate {
         // Not in the middle of a stroke.
         case .screenshot: if !engine.isBusy { takeScreenshot() }
         case .zoom: if !engine.isBusy { toggleZoom() }
+        case .spotlight: if !engine.isBusy { toggleSpotlight() }
         }
     }
 
@@ -275,6 +279,7 @@ final class AppController: NSObject, CanvasDelegate {
             closeWelcome()
             finishGesture()
             exitZoom()
+            exitSpotlight()
             setBoardResizing(false)
             model.isBoardPanelOpen = false
             model.slide = .main
@@ -396,6 +401,7 @@ final class AppController: NSObject, CanvasDelegate {
             welcomeHost.frame = CGRect(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded(), width: size.width, height: size.height)
         }
         border.isHidden = !isDrawing || !p.showsBorder || isFollowingZoom || isCapturing
+        spotlight.isHidden = !isDrawing || !model.isSpotlightOn || isCapturing
         zoomView.isHidden = zoom != .following && zoom != .drawing
 
         if !isDrawing, p.alwaysOn, !p.hidesPointerButton, !isCapturing {
@@ -530,6 +536,7 @@ final class AppController: NSObject, CanvasDelegate {
     }
 
     func canvasPointerDragged(to p: CGPoint, pressure: CGFloat?, shift: Bool, time: TimeInterval) {
+        moveSpotlight(to: p)
         engine.pointerDragged(to: p, pressure: pressure, shift: shift, time: time)
     }
 
@@ -547,6 +554,7 @@ final class AppController: NSObject, CanvasDelegate {
 
     func canvasPointerMoved(to p: CGPoint) {
         guard isDrawing else { return }
+        moveSpotlight(to: p)
         if isOverControls(p) { NSCursor.arrow.set(); return }
         if zoom == .following { zoomFocus = p; layoutZoom() }
         if editor != nil { pointerShape = .crosshair } else { pointerShape = engine.pointerMoved(to: p) }
@@ -573,6 +581,10 @@ final class AppController: NSObject, CanvasDelegate {
     }
 
     func canvasScroll(_ delta: CGFloat, time: TimeInterval) {
+        if model.isSpotlightOn, zoom == .off {
+            moveSpotlight(to: spotlight.center, radius: SpotlightLayout.resized(spotlight.radius, by: delta))
+            return
+        }
         guard zoom == .following, delta != 0, time - lastZoomStep > 0.1 else { return }
         lastZoomStep = time
         changeZoom(by: delta > 0 ? 1 : -1)
@@ -737,6 +749,7 @@ final class AppController: NSObject, CanvasDelegate {
         case .openSettings: openSettings()
         case .screenshot: takeScreenshot()
         case .zoom: toggleZoom()
+        case .spotlight: toggleSpotlight()
         case .quit: quit()
         case .closeWindow: setDrawing(false)
         }
@@ -749,6 +762,7 @@ final class AppController: NSObject, CanvasDelegate {
         if model.isBoardPanelOpen { model.isBoardPanelOpen = false; return }
         if model.slide != .main { model.slide = .main; return }
         if zoom == .drawing { leaveZoom(); return }
+        if model.isSpotlightOn { leaveSpotlight(); return }
         let now = CACurrentMediaTime()
         if now - lastEscape < 0.3 { lastEscape = 0; setDrawing(false) } else { lastEscape = now }
     }
@@ -888,6 +902,39 @@ final class AppController: NSObject, CanvasDelegate {
         layoutBoard()
     }
 
+    // MARK: Spotlight
+
+    func toggleSpotlight() {
+        if model.isSpotlightOn { leaveSpotlight(); return }
+        guard !isCapturing, zoom != .capturing else { return }
+        wasDrawingBeforeSpotlight = isDrawing
+        exitZoom()
+        setDrawing(true)
+        closeWelcome()
+        model.isSpotlightOn = true
+        spotlight.frame = root.bounds
+        spotlight.show(at: mouseInCanvas, radius: model.prefs.spotlightRadius)
+        layoutControls()
+        toast.show(tr("Scroll to resize the light, Esc to leave", "Défilez pour changer la taille du cercle, Échap pour quitter", "Desplácese para cambiar el tamaño del círculo, Esc para salir"), on: screen)
+    }
+
+    private func moveSpotlight(to p: CGPoint, radius: CGFloat? = nil) {
+        if model.isSpotlightOn { spotlight.show(at: p, radius: radius ?? spotlight.radius) }
+    }
+
+    /// Back to the app in use when the spotlight was started from there.
+    private func leaveSpotlight() {
+        exitSpotlight()
+        if !wasDrawingBeforeSpotlight { setDrawing(false) }
+    }
+
+    private func exitSpotlight() {
+        guard model.isSpotlightOn else { return }
+        model.isSpotlightOn = false
+        model.prefs.spotlightRadius = spotlight.radius
+        layoutControls()
+    }
+
     // MARK: Zoom
 
     func toggleZoom() {
@@ -906,7 +953,8 @@ final class AppController: NSObject, CanvasDelegate {
 
     private func startZoom() {
         guard !isCapturing, checkCapturePermission() else { return }
-        wasDrawingBeforeZoom = isDrawing
+        wasDrawingBeforeZoom = isDrawing && (!model.isSpotlightOn || wasDrawingBeforeSpotlight)
+        exitSpotlight()
         setDrawing(true)
         finishGesture()
         setBoardResizing(false)

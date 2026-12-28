@@ -28,6 +28,7 @@ private struct ShortcutSettings: View {
                 global(.toggle, tr("Draw or use the pointer", "Dessiner ou utiliser le pointeur", "Dibujar o usar el puntero"))
                 global(.screenshot, tr("Capture the screen", "Capturer l'écran", "Capturar la pantalla"))
                 global(.zoom, tr("Zoom", "Zoomer", "Zoom"))
+                global(.spotlight, tr("Spotlight around the pointer", "Projecteur autour du pointeur", "Foco alrededor del puntero"))
             } header: {
                 Text(tr("In every app", "Dans toutes les apps", "En todas las apps"))
             }

@@ -75,6 +75,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     /// Empty means ~/Pictures/Gribouy.
     public var screenshotFolder = ""
     public var captureOutput: CaptureOutput = .both
+    public var spotlightRadius: Double = 160
 
     public var toggleShortcut: Shortcut? = .defaultToggle
     public var toolbarShortcut: Shortcut? = .defaultToolbar
@@ -82,10 +83,11 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var clearShortcut: Shortcut? = .defaultClear
     public var screenshotShortcut: Shortcut? = .defaultScreenshot
     public var zoomShortcut: Shortcut? = .defaultZoom
+    public var spotlightShortcut: Shortcut? = .defaultSpotlight
 
     /// The shortcuts of every action except this one.
     public func otherShortcuts(than action: KeyPath<Preferences, Shortcut?>) -> [Shortcut?] {
-        let all: [KeyPath<Preferences, Shortcut?>] = [\.toggleShortcut, \.toolbarShortcut, \.boardShortcut, \.clearShortcut, \.screenshotShortcut, \.zoomShortcut]
+        let all: [KeyPath<Preferences, Shortcut?>] = [\.toggleShortcut, \.toolbarShortcut, \.boardShortcut, \.clearShortcut, \.screenshotShortcut, \.zoomShortcut, \.spotlightShortcut]
         return all.filter { $0 != action }.map { self[keyPath: $0] }
     }
 
@@ -101,7 +103,7 @@ public struct Preferences: Codable, Equatable, Sendable {
             boardPattern, boardOpacity, boardSpacing, boardX, boardY, boardWidth,
             boardHeight, alwaysOn, showsBorder, cursor, smoothing, clearsOnHide,
             laserDuration, fadeDelay, fadeDuration, startsHidden, lockedDisplay, lockedDisplayName,
-            screenshotFolder, captureOutput, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut
+            screenshotFolder, captureOutput, spotlightRadius, toggleShortcut, toolbarShortcut, boardShortcut, clearShortcut, screenshotShortcut, zoomShortcut, spotlightShortcut
     }
 
     public init() {}
@@ -130,13 +132,15 @@ public struct Preferences: Codable, Equatable, Sendable {
         read(.clearsOnHide, &clearsOnHide); read(.laserDuration, &laserDuration); read(.fadeDelay, &fadeDelay)
         read(.fadeDuration, &fadeDuration); read(.startsHidden, &startsHidden)
         read(.lockedDisplay, &lockedDisplay); read(.lockedDisplayName, &lockedDisplayName); read(.screenshotFolder, &screenshotFolder)
-        read(.captureOutput, &captureOutput)
+        read(.captureOutput, &captureOutput); read(.spotlightRadius, &spotlightRadius)
         readShortcut(.toggleShortcut, &toggleShortcut); readShortcut(.toolbarShortcut, &toolbarShortcut)
         readShortcut(.boardShortcut, &boardShortcut); readShortcut(.clearShortcut, &clearShortcut)
         readShortcut(.screenshotShortcut, &screenshotShortcut); readShortcut(.zoomShortcut, &zoomShortcut)
-        // Settings saved before these two existed can already use their keys for something else.
+        readShortcut(.spotlightShortcut, &spotlightShortcut)
+        // Settings saved before these existed can already use their keys for something else.
         if !c.contains(.screenshotShortcut), otherShortcuts(than: \.screenshotShortcut).contains(screenshotShortcut) { screenshotShortcut = nil }
         if !c.contains(.zoomShortcut), otherShortcuts(than: \.zoomShortcut).contains(zoomShortcut) { zoomShortcut = nil }
+        if !c.contains(.spotlightShortcut), otherShortcuts(than: \.spotlightShortcut).contains(spotlightShortcut) { spotlightShortcut = nil }
         sanitize()
     }
 
@@ -160,10 +164,12 @@ public struct Preferences: Codable, Equatable, Sendable {
         try c.encode(fadeDuration, forKey: .fadeDuration); try c.encode(startsHidden, forKey: .startsHidden)
         try c.encode(lockedDisplay, forKey: .lockedDisplay); try c.encode(lockedDisplayName, forKey: .lockedDisplayName)
         try c.encode(screenshotFolder, forKey: .screenshotFolder); try c.encode(captureOutput, forKey: .captureOutput)
+        try c.encode(spotlightRadius, forKey: .spotlightRadius)
         // Written even when nil: a removed shortcut must not come back as its default.
         try c.encode(toggleShortcut, forKey: .toggleShortcut); try c.encode(toolbarShortcut, forKey: .toolbarShortcut)
         try c.encode(boardShortcut, forKey: .boardShortcut); try c.encode(clearShortcut, forKey: .clearShortcut)
         try c.encode(screenshotShortcut, forKey: .screenshotShortcut); try c.encode(zoomShortcut, forKey: .zoomShortcut)
+        try c.encode(spotlightShortcut, forKey: .spotlightShortcut)
     }
 
     /// Brings out-of-range values back to something usable.
@@ -189,6 +195,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         boardHeight = number(boardHeight, 0.1...1, d.boardHeight)
         boardX = number(boardX, 0...(1 - boardWidth), 0)
         boardY = number(boardY, 0...(1 - boardHeight), 0)
+        spotlightRadius = number(spotlightRadius, SpotlightLayout.radii.lowerBound...SpotlightLayout.radii.upperBound, d.spotlightRadius)
         laserDuration = number(laserDuration, Self.laserRange, d.laserDuration)
         fadeDelay = number(fadeDelay, Self.fadeDelayRange, d.fadeDelay)
         fadeDuration = number(fadeDuration, Self.fadeDurationRange, d.fadeDuration)

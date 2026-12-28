@@ -23,6 +23,7 @@ struct ToastMessage: Equatable {
     var isBoardPanelOpen = false
     var isBoardResizing = false
     var isZooming = false
+    var isSpotlightOn = false
     var isWelcomeOpen = false
     /// The shortcuts that macOS keeps for itself.
     var refusedHotKeys: Set<GlobalAction> = []

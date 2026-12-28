@@ -22,9 +22,11 @@ public struct Shortcut: Codable, Hashable, Sendable {
     public static let defaultBoard = Shortcut("E", .command)
     public static let defaultClear = Shortcut("K", .command)
     public static let settings = Shortcut(",", .command)
-    // These two work in every app: ⇧⌘P and ⇧⌘M would take shortcuts away from code editors and browsers.
+    // These three work in every app: ⇧⌘P and ⇧⌘M would take shortcuts away from code editors and browsers.
     public static let defaultScreenshot = Shortcut("P", [.control, .option])
     public static let defaultZoom = Shortcut("M", [.control, .option])
+
+    public static let defaultSpotlight = Shortcut("L", [.control, .option])
 
     static let reserved: Set<Shortcut> = [
         settings,
@@ -54,7 +56,7 @@ public enum KeyCommand: Equatable, Sendable {
     case swapColor, thinner, thicker
     case undo, redo, copy, cut, paste, duplicate, delete, selectAll, editText, escape
     case nudge(dx: Int, dy: Int)
-    case toggleToolbar, toggleBoard, clear, openSettings, screenshot, zoom, quit, closeWindow
+    case toggleToolbar, toggleBoard, clear, openSettings, screenshot, zoom, spotlight, quit, closeWindow
 
     public static func resolve(key: String, modifiers: Modifiers, preferences: Preferences) -> KeyCommand? {
         let pressed = Shortcut(key, modifiers)
@@ -64,6 +66,7 @@ public enum KeyCommand: Equatable, Sendable {
         case preferences.clearShortcut: return .clear
         case preferences.screenshotShortcut: return .screenshot
         case preferences.zoomShortcut: return .zoom
+        case preferences.spotlightShortcut: return .spotlight
         case .settings: return .openSettings
         default: break
         }
