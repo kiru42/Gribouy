@@ -217,7 +217,7 @@ final class SelfTest {
         check(engine.figures == over, "pages: hiding the board shows what is over the apps")
         await key("E", .command)
         check(count() == 1 && app.model.boardPages.count == 2, "pages: the board comes back")
-        app.model.prefs.screenshotFolder = Self.store.folder.appending(path: "Pictures").path(percentEncoded: false)
+        app.model.prefs.screenshotFolder = Self.store.folder.appending(path: "Pages").path(percentEncoded: false)
         app.exportPages()
         let file = (try? FileManager.default.contentsOfDirectory(at: app.screenshotFolder, includingPropertiesForKeys: nil))?.first { $0.pathExtension == "pdf" }
         check(file.flatMap { CGPDFDocument($0 as CFURL) }?.numberOfPages == 2, "pages: a PDF with two pages")

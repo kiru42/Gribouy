@@ -44,9 +44,14 @@ enum ScreenCapture {
 extension NSScreen {
     var displayID: CGDirectDisplayID { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0 }
 
+    private static var knownUUIDs: [CGDirectDisplayID: String] = [:]
+
     /// Stays the same after a restart or when the display is plugged in again.
     var uuid: String {
-        guard let id = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return "\(displayID)" }
-        return CFUUIDCreateString(nil, id) as String
+        // macOS can fail to answer while displays change. Another name would hide the drawings of this screen.
+        guard let id = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return Self.knownUUIDs[displayID] ?? "\(displayID)" }
+        let uuid = CFUUIDCreateString(nil, id) as String
+        Self.knownUUIDs[displayID] = uuid
+        return uuid
     }
 }
