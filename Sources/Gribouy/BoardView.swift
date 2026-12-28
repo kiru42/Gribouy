@@ -3,46 +3,23 @@ import GribouyCore
 
 /// The whiteboard under the drawings.
 final class BoardView: PaintView {
-    private var theme = BoardTheme.white, pattern = BoardPattern.dots, spacing: CGFloat = 40
+    private var style = BoardStyle(Preferences())
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         layer?.cornerRadius = 20
         layer?.masksToBounds = true
         layer?.borderWidth = 1
-        paint = { [unowned self] ctx, dirty in self.drawPattern(ctx, dirty) }
+        paint = { [unowned self] ctx, dirty in self.style.drawPattern(in: ctx, dirty) }
     }
 
     func update(_ p: Preferences) {
         alphaValue = p.boardOpacity
-        guard theme != p.boardTheme || pattern != p.boardPattern || spacing != p.boardSpacing || layer?.backgroundColor == nil else { return }
-        (theme, pattern, spacing) = (p.boardTheme, p.boardPattern, p.boardSpacing)
-        layer?.backgroundColor = theme.background.cgColor()
-        layer?.borderColor = theme.pattern.cgColor(alpha: 0.5)
+        guard style != BoardStyle(p) || layer?.backgroundColor == nil else { return }
+        style = BoardStyle(p)
+        layer?.backgroundColor = style.theme.background.cgColor()
+        layer?.borderColor = style.theme.pattern.cgColor(alpha: 0.5)
         needsDisplay = true
-    }
-
-    private func drawPattern(_ ctx: CGContext, _ dirty: CGRect) {
-        guard pattern != .plain, !dirty.isEmpty else { return }
-        let color = theme.pattern.cgColor(alpha: 0.6)
-        ctx.setFillColor(color)
-        let x0 = Int(dirty.minX / spacing), x1 = Int(dirty.maxX / spacing) + 1
-        let y0 = Int(dirty.minY / spacing), y1 = Int(dirty.maxY / spacing) + 1
-        func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) { ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
-        switch pattern {
-        case .plain: break
-        case .dots:
-            for y in y0...y1 { for x in x0...x1 { dot((CGFloat(x) + 0.5) * spacing, (CGFloat(y) + 0.5) * spacing, 1.5) } }
-        case .polka:
-            for y in y0...y1 { for x in x0...x1 {
-                dot((CGFloat(x) + (y % 2 == 0 ? 0.25 : 0.75)) * spacing, (CGFloat(y) + 0.5) * spacing, spacing / 10)
-            } }
-        case .lines, .grid:
-            for y in max(1, y0)...max(1, y1) { ctx.fill(CGRect(x: dirty.minX, y: CGFloat(y) * spacing, width: dirty.width, height: 1)) }
-            if pattern == .grid {
-                for x in max(1, x0)...max(1, x1) { ctx.fill(CGRect(x: CGFloat(x) * spacing, y: dirty.minY, width: 1, height: dirty.height)) }
-            }
-        }
     }
 }
 

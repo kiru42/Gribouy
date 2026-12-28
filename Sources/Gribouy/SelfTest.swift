@@ -195,6 +195,43 @@ final class SelfTest {
         check(app.isDrawing, "the global shortcut draws again")
     }
 
+    /// Pages keep their own drawings, apart from the ones made over the apps, and end up in a PDF.
+    private func checkPages() async {
+        let engine = app.engine, over = engine.figures
+        func count() -> Int { engine.figures.count }
+        func stroke(_ y: CGFloat) async { await drag([CGPoint(x: 400, y: y), CGPoint(x: 450, y: y + 30), CGPoint(x: 500, y: y)]) }
+        app.pick(tool: .brush)
+        await key("E", .command)
+        check(count() == 0 && app.model.boardPages.count == 1, "pages: the board does not show what is over the apps")
+        await key(Key.pageDown)
+        check(app.model.boardPages.count == 1, "pages: no second page while the first is blank")
+        await stroke(300)
+        await key(Key.pageDown)
+        check(count() == 0 && app.model.boardPages.current == 1 && app.model.boardPages.count == 2, "pages: a new page")
+        await stroke(300); await stroke(400)
+        await wait(150)
+        picture("10-pages")
+        await key(Key.pageUp)
+        check(count() == 1, "pages: the first page kept its drawing")
+        await key("E", .command)
+        check(engine.figures == over, "pages: hiding the board shows what is over the apps")
+        await key("E", .command)
+        check(count() == 1 && app.model.boardPages.count == 2, "pages: the board comes back")
+        app.model.prefs.screenshotFolder = Self.store.folder.appending(path: "Pictures").path(percentEncoded: false)
+        app.exportPages()
+        let file = (try? FileManager.default.contentsOfDirectory(at: app.screenshotFolder, includingPropertiesForKeys: nil))?.first { $0.pathExtension == "pdf" }
+        check(file.flatMap { CGPDFDocument($0 as CFURL) }?.numberOfPages == 2, "pages: a PDF with two pages")
+        if let folder, let file { try? FileManager.default.removeItem(at: folder.appending(path: "pages.pdf")); try? FileManager.default.copyItem(at: file, to: folder.appending(path: "pages.pdf")) }
+        await key(Key.pageDown)
+        app.clear()
+        await key(Key.pageUp)
+        app.clear()
+        check(app.model.boardPages.count == 1, "pages: a last page left blank goes away")
+        app.model.prefs = Preferences()
+        await wait(100)
+        check(engine.figures == over, "pages: resetting the settings loses nothing")
+    }
+
     /// What another app copied, and what was copied here: the last one wins.
     private func checkPaste() async {
         let board = NSPasteboard.withUniqueName(), engine = app.engine, count = engine.figures.count
@@ -334,7 +371,7 @@ final class SelfTest {
         defer { app.pasteboard = .general; board.releaseGlobally() }
         let commands: [KeyCommand] = Tool.allCases.map { .select($0) } + (1...9).map { .number($0, backwards: Bool.random()) }
             + [.cyclePen, .cycleArrow, .swapColor, .thinner, .thicker, .undo, .undo, .redo, .copy, .cut, .paste, .duplicate, .delete, .selectAll, .editText,
-               .escape, .nudge(dx: 9, dy: -9), .toggleToolbar, .toggleBoard, .clear, .closeWindow]
+               .escape, .nudge(dx: 9, dy: -9), .toggleToolbar, .toggleBoard, .clear, .closeWindow, .previousPage, .nextPage, .nextPage]
         func point() -> CGPoint { CGPoint(x: .random(in: 0...app.panel.frame.width), y: .random(in: 0...app.panel.frame.height)) }
         for i in 0..<4000 {
             switch Int.random(in: 0..<16) {
@@ -655,6 +692,7 @@ final class SelfTest {
         await checkHotKeys()
         await checkSpotlight()
         await checkPaste()
+        await checkPages()
         await pickArea()
         await exportDrawings()
         app.panel.makeKey()

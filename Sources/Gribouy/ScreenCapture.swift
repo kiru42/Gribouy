@@ -20,18 +20,23 @@ enum ScreenCapture {
     }
 
     static func save(_ image: CGImage, in folder: URL) throws -> URL {
+        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        return try save(png, type: "png", in: folder)
+    }
+
+    /// Named after the date, and never over another file.
+    static func save(_ data: Data, type: String, in folder: URL) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let base = "Gribouy \(formatter.string(from: Date()))"
-        var url = folder.appending(path: base + ".png"), n = 2
+        var url = folder.appending(path: base + "." + type), n = 2
         while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appending(path: "\(base) (\(n)).png")
+            url = folder.appending(path: "\(base) (\(n)).\(type)")
             n += 1
         }
-        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-        try png.write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
         return url
     }
 }

@@ -22,6 +22,8 @@ struct ToastMessage: Equatable {
     var selection: [Figure] = []
     var isBoardPanelOpen = false
     var isBoardResizing = false
+    var boardPages = BoardPages()
+    var isPageBlank = true
     var isZooming = false
     var isSpotlightOn = false
     var isWelcomeOpen = false

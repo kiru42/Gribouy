@@ -56,7 +56,7 @@ public enum KeyCommand: Equatable, Sendable {
     case swapColor, thinner, thicker
     case undo, redo, copy, cut, paste, duplicate, delete, selectAll, editText, escape
     case nudge(dx: Int, dy: Int)
-    case toggleToolbar, toggleBoard, clear, openSettings, screenshot, zoom, spotlight, quit, closeWindow
+    case toggleToolbar, toggleBoard, clear, openSettings, screenshot, zoom, spotlight, previousPage, nextPage, quit, closeWindow
 
     public static func resolve(key: String, modifiers: Modifiers, preferences: Preferences) -> KeyCommand? {
         let pressed = Shortcut(key, modifiers)
@@ -108,6 +108,8 @@ public enum KeyCommand: Equatable, Sendable {
         case Key.right: return .nudge(dx: step, dy: 0)
         case Key.up: return .nudge(dx: 0, dy: -step)
         case Key.down: return .nudge(dx: 0, dy: step)
+        case Key.pageUp: return .previousPage
+        case Key.pageDown: return .nextPage
         case Key.delete: return .delete
         case Key.enter: return .editText
         case Key.escape: return .escape
@@ -118,6 +120,7 @@ public enum KeyCommand: Equatable, Sendable {
 
 public enum Key {
     public static let left = "LEFT", right = "RIGHT", up = "UP", down = "DOWN"
+    public static let pageUp = "PAGEUP", pageDown = "PAGEDOWN"
     public static let delete = "DELETE", enter = "ENTER", escape = "ESCAPE", space = "SPACE"
 }
 
