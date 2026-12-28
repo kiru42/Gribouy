@@ -195,6 +195,30 @@ final class SelfTest {
         check(app.isDrawing, "the global shortcut draws again")
     }
 
+    /// What another app copied, and what was copied here: the last one wins.
+    private func checkPaste() async {
+        let board = NSPasteboard.withUniqueName(), engine = app.engine, count = engine.figures.count
+        app.pasteboard = board
+        defer { app.pasteboard = .general; board.releaseGlobally() }
+        board.clearContents()
+        board.setString("Bonjour\r\nà tous", forType: .string)
+        await key("V", .command)
+        check(engine.figures.count == count + 1 && engine.figures.last?.text == "Bonjour\nà tous", "paste: text of another app")
+        await key("C", .command)
+        await key("V", .command)
+        check(engine.figures.count == count + 2 && engine.figures.last?.kind == .text, "paste: what was copied here")
+        let picture = NSImage(size: CGSize(width: 300, height: 200), flipped: false) { r in NSColor.orange.setFill(); r.fill(); NSColor.blue.setFill(); CGRect(x: 0, y: 0, width: 150, height: 100).fill(); return true }
+        board.clearContents()
+        board.writeObjects([picture])
+        await key("V", .command)
+        let image = engine.figures.last
+        check(engine.figures.count == count + 3 && image?.kind == .image && app.panel.contentView?.bounds.contains(image?.bounds ?? .null) == true && app.model.selection.count == 1, "paste: a picture, selected and on screen")
+        await wait(150)
+        self.picture("9-paste")
+        for _ in 0..<3 { await key("Z", .command) }
+        check(engine.figures.count == count, "paste: undo")
+    }
+
     /// Follows the pointer, takes the wheel, lets one draw, and gives the app in use back.
     private func checkSpotlight() async {
         app.setDrawing(false)
@@ -304,6 +328,10 @@ final class SelfTest {
 
     /// Every action the app offers, except those that open another app or ask for a permission.
     private func randomUse() async {
+        // Random copies must not read what the user copied.
+        let board = NSPasteboard.withUniqueName()
+        app.pasteboard = board
+        defer { app.pasteboard = .general; board.releaseGlobally() }
         let commands: [KeyCommand] = Tool.allCases.map { .select($0) } + (1...9).map { .number($0, backwards: Bool.random()) }
             + [.cyclePen, .cycleArrow, .swapColor, .thinner, .thicker, .undo, .undo, .redo, .copy, .cut, .paste, .duplicate, .delete, .selectAll, .editText,
                .escape, .nudge(dx: 9, dy: -9), .toggleToolbar, .toggleBoard, .clear, .closeWindow]
@@ -626,6 +654,7 @@ final class SelfTest {
 
         await checkHotKeys()
         await checkSpotlight()
+        await checkPaste()
         await pickArea()
         await exportDrawings()
         app.panel.makeKey()

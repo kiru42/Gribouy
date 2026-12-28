@@ -183,6 +183,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         palette = Palette(hexColors: palette).colors.map(\.hex)
         if swapColors.count != 2 || !swapColors.allSatisfy((0..<Palette.count).contains) { swapColors = d.swapColors }
         if !lastBrush.isBrush { lastBrush = d.lastBrush }
+        if !Tool.allCases.contains(tool) { tool = d.tool }
         if stampMark == .number { stampMark = d.stampMark }
         if !lastShape.isShape { lastShape = d.lastShape }
         visibleTools = Tool.allCases.filter(visibleTools.contains)

@@ -16,7 +16,9 @@ public final class DrawingStore: Sendable {
         queue.sync {
             let url = url(display)
             guard let data = try? Data(contentsOf: url) else { return [] }
-            if let file = try? JSONDecoder().decode(DrawingFile.self, from: data) { return file.figures }
+            let decoder = JSONDecoder()
+            decoder.userInfo[.images] = images
+            if let file = try? decoder.decode(DrawingFile.self, from: data) { return file.figures }
             let aside = url.appendingPathExtension("damaged")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: url, to: aside)
@@ -31,7 +33,34 @@ public final class DrawingStore: Sendable {
             if figures.isEmpty { try? FileManager.default.removeItem(at: url); return }
             guard let data = try? JSONEncoder().encode(DrawingFile(figures: figures)) else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Before the drawings that need them.
+            for image in Set(figures.compactMap(\.image?.id)) { write(figures.first { $0.image?.id == image }?.image) }
             try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private var images: URL { folder.appending(path: "Images", directoryHint: .isDirectory) }
+
+    private func write(_ image: FigureImage?) {
+        guard let image else { return }
+        let url = images.appending(path: image.id)
+        guard !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+        try? FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+        try? image.data.write(to: url, options: .atomic)
+    }
+
+    /// Call when quitting: until then, undo can bring a deleted picture back.
+    public func removeUnusedImages() {
+        queue.async { [self] in
+            guard let stored = try? FileManager.default.contentsOfDirectory(at: images, includingPropertiesForKeys: nil), !stored.isEmpty,
+                  let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+            var used: Set<String> = []
+            for file in files where file.pathExtension == "json" {
+                // When in doubt, everything is kept.
+                guard let data = try? Data(contentsOf: file), let names = try? JSONDecoder().decode(ImageNames.self, from: data) else { return }
+                used.formUnion(names.figures.compactMap(\.image))
+            }
+            for image in stored where !used.contains(image.lastPathComponent) { try? FileManager.default.removeItem(at: image) }
         }
     }
 
@@ -45,6 +74,16 @@ public final class DrawingStore: Sendable {
     private func url(_ display: String) -> URL {
         folder.appending(path: display.filter { $0.isLetter || $0.isNumber || $0 == "-" } + ".json")
     }
+}
+
+private struct ImageNames: Decodable {
+    struct Name: Decodable { let image: String? }
+    let figures: [Name]
+}
+
+extension CodingUserInfoKey {
+    /// The folder of the pictures.
+    static let images = CodingUserInfoKey(rawValue: "images")!
 }
 
 private struct DrawingFile: Codable {
@@ -68,7 +107,7 @@ private struct DrawingFile: Codable {
 
 extension Figure: Codable {
     private enum CodingKeys: String, CodingKey {
-        case kind, points, pressures, color, width, hue, ratio, dash, edge, fill, stampAngle, stampHasPointer, stampMark, stampNumber, text, textSize, scale, autoResize
+        case kind, points, pressures, color, width, hue, ratio, dash, edge, fill, stampAngle, stampHasPointer, stampMark, stampNumber, image, text, textSize, scale, autoResize
     }
 
     public init(from decoder: any Decoder) throws {
@@ -90,6 +129,12 @@ extension Figure: Codable {
                   colorIndex: try c.decode(Int.self, forKey: .color).clamped(0, Palette.count - 1),
                   widthIndex: try c.decode(Int.self, forKey: .width).clamped(0, WidthSpec.all.count - 1),
                   hue: try number(.hue, -1e9...1e9))
+        if kind == .image {
+            let name = try c.decode(String.self, forKey: .image)
+            guard FigureImage.isID(name), let folder = decoder.userInfo[.images] as? URL,
+                  let data = try? Data(contentsOf: folder.appending(path: name)), let image = FigureImage(data: data) else { throw damaged(.image) }
+            self.image = image
+        }
         guard isValid, kind != .laser, kind != .eraser else { throw damaged(.kind) }
         pressures = try c.decodeIfPresent([CGFloat].self, forKey: .pressures)?.map { $0.clamped(0, 1) }
         if let pressures, pressures.count != points.count { throw damaged(.pressures) }
@@ -127,6 +172,7 @@ extension Figure: Codable {
         try c.encode(stampHasPointer, forKey: .stampHasPointer)
         try c.encode(stampMark, forKey: .stampMark)
         if stampMark == .number { try c.encode(stampNumber, forKey: .stampNumber) }
+        try c.encodeIfPresent(image?.id, forKey: .image)
         try c.encode(text, forKey: .text)
         try c.encode(textSize, forKey: .textSize)
         try c.encode(scale, forKey: .scale)

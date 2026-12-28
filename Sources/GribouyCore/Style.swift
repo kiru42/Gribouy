@@ -4,6 +4,10 @@ public enum Tool: String, Codable, CaseIterable, Sendable {
     case brush, pen, fadepen
     case arrow, flatArrow, rectangle, diamond, oval, line, stamp
     case text, highlighter, laser, eraser
+    /// A pasted picture: a kind of figure, not a tool one can pick.
+    case image
+
+    public static let allCases: [Tool] = [.brush, .pen, .fadepen, .arrow, .flatArrow, .rectangle, .diamond, .oval, .line, .stamp, .text, .highlighter, .laser, .eraser]
 
     public static let brushes: [Tool] = [.brush, .pen, .fadepen]
     public static let shapes: [Tool] = [.arrow, .flatArrow, .rectangle, .diamond, .oval, .line, .stamp]
@@ -12,7 +16,9 @@ public enum Tool: String, Codable, CaseIterable, Sendable {
     public var isShape: Bool { Self.shapes.contains(self) }
     public var isFreehand: Bool { isBrush || self == .highlighter }
     public var isLinear: Bool { self == .arrow || self == .flatArrow || self == .line }
-    public var isBox: Bool { self == .rectangle || self == .diamond || self == .oval }
+    /// Two opposite corners.
+    public var isBox: Bool { canBeFilled || self == .image }
+    public var canBeFilled: Bool { self == .rectangle || self == .diamond || self == .oval }
     /// Tools that can pick up an existing figure instead of drawing a new one.
     public var canSelect: Bool { isBrush || isShape || self == .text }
     public var usesColor: Bool { self != .laser && self != .eraser }
