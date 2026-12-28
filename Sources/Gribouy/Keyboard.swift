@@ -56,13 +56,14 @@ enum Keyboard {
 
 /// The actions that have a shortcut in every app.
 enum GlobalAction: UInt32, CaseIterable {
-    case toggle = 1, screenshot, zoom
+    case toggle = 1, screenshot, zoom, spotlight
 
     var shortcut: WritableKeyPath<Preferences, Shortcut?> {
         switch self {
         case .toggle: \.toggleShortcut
         case .screenshot: \.screenshotShortcut
         case .zoom: \.zoomShortcut
+        case .spotlight: \.spotlightShortcut
         }
     }
 }

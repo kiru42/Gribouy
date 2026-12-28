@@ -118,7 +118,7 @@ final class CanvasView: NSView {
     override func otherMouseDragged(with event: NSEvent) { dragged(event) }
     override func otherMouseUp(with event: NSEvent) { up(event) }
     override func rightMouseDown(with event: NSEvent) { if button == nil { delegate?.canvasRightClick() } }
-    override func scrollWheel(with event: NSEvent) { delegate?.canvasScroll(event.scrollingDeltaY, time: event.timestamp) }
+    override func scrollWheel(with event: NSEvent) { delegate?.canvasScroll(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10, time: event.timestamp) }
     override func mouseMoved(with event: NSEvent) { delegate?.canvasPointerMoved(to: point(event)) }
     override func mouseEntered(with event: NSEvent) { delegate?.canvasPointerMoved(to: point(event)) }
     override func cursorUpdate(with event: NSEvent) { delegate?.canvasCursor().set() }

@@ -28,6 +28,7 @@ Il faut macOS 14 ou plus récent, sur un Mac Apple silicon ou Intel.
 | Annuler, rétablir | ⌘Z, ⇧⌘Z |
 | Barre d'outils, tableau blanc, tout effacer | ⌘T, ⌘E, ⌘K |
 | Capture, zoom | ⌃⌥P, ⌃⌥M, partout |
+| Projecteur autour du pointeur | ⌃⌥L, partout. Molette pour la taille, Échap pour quitter |
 | Pendant la capture | Tracer une zone, cliquer pour tout l'écran, Échap pour annuler |
 | Réglages | ⌘, |
 | Quitter le dessin | Échap deux fois, ou clic droit |

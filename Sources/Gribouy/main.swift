@@ -72,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, tr("Export the Drawings Alone", "Exporter le dessin seul", "Exportar solo el dibujo"), nil) { $0.exportDrawings() }
         menu.items.last?.isEnabled = app.hasDrawings
         add(menu, app.model.isZooming ? tr("Leave Zoom", "Quitter le zoom", "Salir del zoom") : tr("Zoom", "Zoomer", "Zoom"), p.zoomShortcut) { $0.toggleZoom() }
+        add(menu, tr("Spotlight", "Projecteur", "Foco"), p.spotlightShortcut, isOn: app.model.isSpotlightOn) { $0.toggleSpotlight() }
         menu.addItem(.separator())
         add(menu, tr("Settings…", "Réglages…", "Ajustes…"), .settings) { $0.openSettings() }
         add(menu, tr("About Gribouy", "À propos de Gribouy", "Acerca de Gribouy"), nil) { app in

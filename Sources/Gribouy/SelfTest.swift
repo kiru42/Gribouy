@@ -180,7 +180,7 @@ final class SelfTest {
         let keys = HotKeys { pressed.append($0) }
         for action in GlobalAction.allCases { press(action.rawValue) }
         press(99)
-        check(pressed == [.toggle, .screenshot, .zoom], "each global shortcut runs its own action")
+        check(pressed == GlobalAction.allCases, "each global shortcut runs its own action")
         let free = Shortcut("Y", [.control, .option, .command, .shift])
         check(keys.register(free, for: .zoom) && keys.register(nil, for: .zoom), "a free shortcut is accepted")
         check(!keys.register(Shortcut("4", [.command, .shift]), for: .zoom), "a shortcut of macOS is reported")
@@ -193,6 +193,35 @@ final class SelfTest {
         press(GlobalAction.toggle.rawValue)
         await wait(100)
         check(app.isDrawing, "the global shortcut draws again")
+    }
+
+    /// Follows the pointer, takes the wheel, lets one draw, and gives the app in use back.
+    private func checkSpotlight() async {
+        app.setDrawing(false)
+        app.toggleSpotlight()
+        await wait(200)
+        check(app.isDrawing && app.model.isSpotlightOn && !app.spotlight.isHidden, "spotlight: starts from another app")
+        app.canvasPointerMoved(to: CGPoint(x: 600, y: 420))
+        let radius = app.spotlight.radius
+        app.canvasScroll(40, time: 0)
+        check(app.spotlight.center == CGPoint(x: 600, y: 420) && app.spotlight.radius > radius, "spotlight: follows the pointer, the wheel resizes it")
+        await wait(150)
+        picture("8-spotlight")
+        let count = app.engine.figures.count
+        app.pick(tool: .brush)
+        await drag([CGPoint(x: 900, y: 700), CGPoint(x: 940, y: 720), CGPoint(x: 980, y: 700)])
+        check(app.engine.figures.count == count + 1 && app.spotlight.center == CGPoint(x: 980, y: 700), "spotlight: one can draw with it")
+        await key("Z", .command)
+        let frames = FrameCounter(view: app.canvas), cpu = Self.cpuTime, start = ProcessInfo.processInfo.systemUptime
+        for i in 0..<400 { app.canvasPointerMoved(to: CGPoint(x: 600 + 300 * cos(CGFloat(i) / 30), y: 400 + 200 * sin(CGFloat(i) / 30))); await wait(6) }
+        print(String(format: "spotlight moving: %.0f %% CPU, %@", (Self.cpuTime - cpu) / (ProcessInfo.processInfo.systemUptime - start) * 100, frames.stop()))
+        await key(Key.escape)
+        check(!app.model.isSpotlightOn && app.spotlight.isHidden && !app.isDrawing && app.model.prefs.spotlightRadius > radius, "spotlight: Esc leaves and the size is kept")
+        app.setDrawing(true)
+        await wait(100)
+        app.toggleSpotlight()
+        await key(Key.escape)
+        check(app.isDrawing && !app.model.isSpotlightOn, "spotlight: started while drawing, Esc goes back to drawing")
     }
 
     /// The first launch shows the welcome card. Every way to close it, and only once.
@@ -292,6 +321,7 @@ final class SelfTest {
                 app.toolbarDragBegan(point()); app.toolbarDragMoved(point()); app.toolbarDragEnded()
                 app.model.isBoardPanelOpen = .random()
                 app.toggleBoardResizing()
+            case 15 where i % 3 == 0: app.toggleSpotlight(); app.canvasScroll(.random(in: -90...90), time: 0)
             default: app.model.prefs.alwaysOn = .random(); app.toggleDrawing(); mouse(.rightMouseDown, point())
             }
             if i % 4 == 0 { await wait(1) }
@@ -595,6 +625,7 @@ final class SelfTest {
         for _ in 0..<3 { await key("Z", .command) }
 
         await checkHotKeys()
+        await checkSpotlight()
         await pickArea()
         await exportDrawings()
         app.panel.makeKey()
